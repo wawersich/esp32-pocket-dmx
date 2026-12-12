@@ -1,0 +1,18 @@
+# ESP-IDF build output and local configuration
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+
+# Vendor manuals and downloads (copyrighted, linked in README instead)
+docs/reference/
+
+# Editor / tooling
+.vscode/
+.cache/
+__pycache__/
+*.pyc
+
+# Local backups and logs
+*.bak.*
+*.log
