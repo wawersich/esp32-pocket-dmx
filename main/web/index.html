@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pocket DMX</title>
+<meta name="claude:search" content="Smartphone control page for a four-spot RGBW LED light bar driven over DMX. Pick a spot on the drawn light bar, mix red, green, blue and white with sliders or colour swatches, set master brightness, strobe and blackout, and save scenes. Dark stage-style mobile web app, similar to a pocket lighting desk or DMX remote.">
+<meta name="theme-color" content="#111214">
+<style>
+:root{color-scheme:dark;--bg:#111214;--panel:#1b1c21;--line:#2c2e35;--ink:#f3f2ee;--mute:#9c9ea8;--hot:#ff4a1c;--acc:#ffb347;--r:14px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input[type=text],input[type=password],input[type=number]{-webkit-user-select:text;user-select:text}
+main{max-width:560px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+header{display:flex;align-items:center;gap:12px;padding:calc(14px + env(safe-area-inset-top)) 0 10px}
+h1{font-size:26px;line-height:1.05;margin:0;font-weight:750;letter-spacing:-.01em}
+h2{font-size:17px;margin:0 0 4px;font-weight:650}
+h3{font-size:15px;margin:18px 0 8px;font-weight:650;color:var(--mute)}
+#conn{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-right:auto}
+#conn i{width:9px;height:9px;border-radius:50%;background:#e0a100}
+#conn.ok i{background:#3ccf6e}#conn.off i{background:var(--hot)}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+.icon{width:44px;padding:0;display:grid;place-items:center}
+.demo{font-size:13px;color:var(--mute);background:#24252b;border-radius:10px;padding:8px 12px;margin-bottom:12px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-top:12px}
+
+/* drawn light bar */
+#stage{position:sticky;top:0;z-index:3;padding:10px 16px 10px;margin:0 -16px;background:var(--bg);border-bottom:1px solid var(--line)}
+#bar{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:300px;margin:0 auto;padding:8px 10px 24px;border-radius:16px;background:linear-gradient(#34363e,#1d1e23 60%,#16171b);box-shadow:inset 0 1px 0 #4a4c55,0 14px 24px -12px #000}
+button.pot,button.pot[aria-pressed=true]{position:relative;aspect-ratio:1;border-radius:50%;border:0;padding:0;background:radial-gradient(circle at 50% 42%,#30323a,#15161a 70%);box-shadow:inset 0 0 0 5px #0c0c0e,inset 0 0 0 7px #3a3c44;display:grid;place-items:center;min-height:0}
+.pot b{position:absolute;inset:17%;border-radius:50%;background:var(--c,#000);box-shadow:0 0 var(--g,0) calc(var(--g,0)/3) var(--c,#000);transition:background .12s,box-shadow .12s}
+.pot b::after{content:"";position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff55,#0000 55%)}
+.pot span{position:absolute;bottom:-21px;font-size:13px;color:var(--mute)}
+button.pot.sel{box-shadow:inset 0 0 0 5px #0c0c0e,inset 0 0 0 7px #3a3c44,0 0 0 3px var(--ink)}
+.pot.sel span{color:var(--ink);font-weight:650}
+#selrow{display:flex;gap:8px;justify-content:center;margin-top:10px}
+#flag{position:absolute;bottom:22px;right:16px;font-size:13px;font-weight:650;color:var(--hot)}
+
+/* sliders */
+.row{display:grid;grid-template-columns:5.2em minmax(0,1fr) 3em;align-items:center;gap:10px;min-height:44px}
+.row label{font-size:15px}
+.row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mute);font-size:15px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;touch-action:pan-y;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:6px;background:var(--t,#444)}
+input[type=range]::-moz-range-track{height:12px;border-radius:6px;background:var(--t,#444)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-8px;border-radius:50%;background:#fff;border:3px solid #111;box-shadow:0 1px 4px #000}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #111}
+#master{--t:linear-gradient(90deg,#000,#fff)}
+#strobe{--t:repeating-linear-gradient(90deg,#333 0 6px,#555 6px 12px)}
+
+.sw{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.sw button{height:44px;padding:0;border-radius:10px;border:2px solid #0000;background:var(--c)}
+.sw button:active{transform:scale(.95)}
+#blackout{background:#2a1510;border-color:#5a2618;color:#ffb39d;font-weight:650}
+#blackout[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#111}
+
+/* scenes */
+#scenes{display:flex;flex-wrap:wrap;gap:8px}
+.scene{display:flex;align-items:center;gap:8px;padding:0 14px}
+.scene i{width:16px;height:16px;border-radius:50%;background:var(--c);flex:none}
+.scene .x{display:none;color:var(--hot);font-weight:700}
+.edit .scene .x{display:inline}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+input[type=text],input[type=password],input[type=number]{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
+.note{font-size:13px;color:var(--mute)}
+
+/* sheets */
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.open{display:flex}
+.sheet>div{background:var(--bg);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:18px 18px 0 0;padding:16px max(16px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));border-top:1px solid var(--line)}
+.shead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:4px}
+.net{display:flex;align-items:center;justify-content:space-between;width:100%;margin-top:8px;text-align:left}
+.net[aria-pressed=true]{background:#2b2d35;color:var(--ink);border-color:var(--ink)}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}
+dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+#mon{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#mon div{background:#101115;border-radius:8px;padding:6px 4px 4px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+#mon small{display:block;color:var(--mute);font-size:13px}
+#mon em{display:block;height:4px;margin-top:4px;border-radius:2px;background:var(--c,#888);transform-origin:left;transform:scaleX(var(--v,0))}
+.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:4px 0 12px}
+.tabs button{padding:0 2px;font-size:14px;border-radius:10px}
+.pane{display:none}.pane.on{display:block}
+.pick{position:relative;touch-action:none;cursor:crosshair}
+#wheel{width:min(100%,230px);aspect-ratio:1;margin:4px auto 8px;border-radius:50%;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
+#area{width:100%;height:150px;border-radius:12px;background:linear-gradient(#fff0,#fff),linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)}
+.mk{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #000a,0 2px 6px #000;background:var(--c,#fff);pointer-events:none}
+.axis{display:flex;justify-content:space-between;margin-top:4px}
+.auto{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px;margin-top:6px}
+.auto input{width:22px;height:22px;accent-color:var(--ink)}
+#readout{margin:4px 0 0;font-variant-numeric:tabular-nums}
+progress{width:100%;height:10px;accent-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Pocket DMX</h1>
+  <div id="conn"><i></i><span>Verbinde …</span></div>
+  <button class="icon" id="gear" aria-label="Einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<div class="demo" id="demo" hidden>Demo – ohne Node, alle Werte simuliert.</div>
+
+<div id="stage">
+  <div id="flag"></div>
+  <div id="bar"></div>
+  <div id="selrow"><button id="all" aria-pressed="false">Alle Spots</button><button id="blackout" aria-pressed="false">Blackout</button></div>
+</div>
+
+<section>
+  <h2 id="edtitle">Spot 1</h2>
+  <div class="row"><label for="dim">Helligkeit</label><input type="range" id="dim" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="dimv"></output></div>
+  <div class="tabs" id="tabs">
+    <button data-t="kreis">Kreis</button><button data-t="flaeche">Fläche</button><button data-t="leisten">Leisten</button><button data-t="weiss">Weiß</button><button data-t="felder">Felder</button><button data-t="regler">RGBW</button>
+  </div>
+  <div class="pane" data-p="kreis"><div id="wheel" class="pick" role="slider" aria-label="Farbkreis" tabindex="0"><i class="mk"></i></div></div>
+  <div class="pane" data-p="flaeche"><div id="area" class="pick" role="slider" aria-label="Farbfläche" tabindex="0"><i class="mk"></i></div><div class="note axis"><span>kräftig oben</span><span>blass unten</span></div></div>
+  <div class="pane" data-p="leisten">
+    <div class="row"><label for="hue">Farbton</label><input type="range" id="hue" min="0" max="359" style="--t:linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)"><output id="huev"></output></div>
+    <div class="row"><label for="sat">Sättigung</label><input type="range" id="sat" min="0" max="100"><output id="satv"></output></div>
+  </div>
+  <div class="pane" data-p="weiss">
+    <div class="row"><label for="ct">Weißton</label><input type="range" id="ct" min="0" max="100" style="--t:linear-gradient(90deg,#ffa64d,#fff6e8,#d6e4ff)"><output id="ctv"></output></div>
+    <div class="note axis"><span>warm wie Kerzenlicht</span><span>kalt wie Tageslicht</span></div>
+  </div>
+  <div class="pane" data-p="felder"><div class="sw" id="sw"></div></div>
+  <div class="pane" data-p="regler"><div id="chans"></div></div>
+  <label class="auto" id="autow"><input type="checkbox" id="auto" checked> Weiß-LEDs für blasse Farben nutzen</label>
+  <div class="row" id="wrow"><label for="wsl">Weiß</label><input type="range" id="wsl" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff4e0)"><output id="wslv"></output></div>
+  <p class="note" id="readout"></p>
+</section>
+
+<section>
+  <div class="row"><label for="master">Gesamt</label><input type="range" id="master" min="0" max="255"><output id="masterv"></output></div>
+  <div class="row"><label for="strobe">Strobe</label><input type="range" id="strobe" min="0" max="255"><output id="strobev"></output></div>
+</section>
+
+<section id="scbox">
+  <h2>Szenen</h2>
+  <div id="scenes"></div>
+  <div class="acts"><button id="scsave">Szene speichern</button><button id="scedit" aria-pressed="false">Bearbeiten</button></div>
+  <div class="note" id="scnote" hidden>Antippen zum Löschen.</div>
+</section>
+</main>
+
+<div class="sheet" id="savesheet"><div>
+  <div class="shead"><h2>Szene speichern</h2><button id="savex">Abbrechen</button></div>
+  <label for="scname" class="note">Name</label>
+  <input type="text" id="scname" maxlength="24" autocomplete="off">
+  <p class="note" id="scwarn" hidden>Eine Szene mit diesem Namen gibt es schon. Speichern überschreibt sie.</p>
+  <div class="acts"><button id="saveok" aria-pressed="true">Speichern</button></div>
+</div></div>
+
+<div class="sheet" id="setsheet"><div>
+  <div class="shead"><h2>Einstellungen</h2><button id="setx">Fertig</button></div>
+
+  <h3>WLAN</h3>
+  <div class="note" id="wifistate"></div>
+  <div id="nets"></div>
+  <div style="margin-top:8px"><label for="wpass" class="note">Passwort</label><input type="password" id="wpass" autocomplete="off"></div>
+  <div class="acts"><button id="wscan">Suchen</button><button id="wjoin" aria-pressed="true">Verbinden</button></div>
+  <p class="note" id="wmsg"></p>
+
+  <h3>DMX</h3>
+  <div class="row" style="grid-template-columns:auto 6em"><label for="addr">Startadresse</label><input type="number" id="addr" min="1" max="495" inputmode="numeric"></div>
+  <p class="note" id="addrnote"></p>
+  <div id="mon"></div>
+
+  <h3>Firmware-Update</h3>
+  <input type="file" id="fw" accept=".bin" style="font-size:16px;margin-bottom:8px;width:100%">
+  <label for="fwpass" class="note">Update-Passwort</label><input type="password" id="fwpass" autocomplete="off">
+  <div class="acts"><button id="fwgo" aria-pressed="true">Hochladen</button></div>
+  <progress id="fwprog" max="100" value="0" hidden></progress>
+  <p class="note" id="fwmsg"></p>
+
+  <h3>Gerät</h3>
+  <dl id="info"></dl>
+  <div class="acts"><button id="reboot">Neu starten</button></div>
+</div></div>
+
+<script>
+{
+// ---------- state (mirrors the firmware's state message) ----------
+const S = {
+  master: 230, blackout: false, strobe: 0,
+  spots: [[255,96,0,0],[255,0,60,40],[0,90,255,0],[255,140,40,120]],
+  dims: [255,255,200,255],   // per-spot brightness, applied by the firmware
+  scenes: [],
+  info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:40, ssid:'Heimnetz', addr:1, mode:'sta'}
+};
+let sel = 0;            // selected spot index, or 'all'
+let ws = null, live = false, editScenes = false;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CH = [['R','Rot','#ff2a2a'],['G','Grün','#2aff5a'],['B','Blau','#2a6bff'],['W','Weiß','#fff4e0']];
+const SWATCH = [               // one row each: warm colours, cool colours, pastels, whites
+  ['Rot',[255,0,0,0]],['Orange',[255,90,0,0]],['Bernstein',[255,140,0,40]],['Gelb',[255,190,0,0]],['Limette',[140,255,0,0]],
+  ['Grün',[0,255,0,0]],['Cyan',[0,255,200,0]],['Blau',[0,0,255,0]],['Lila',[120,0,255,0]],['Magenta',[255,0,160,0]],
+  ['Pfirsich',[255,80,20,120]],['Mint',[0,255,120,120]],['Hellblau',[0,120,255,120]],['Lavendel',[120,40,255,120]],['Rosa',[255,0,90,120]],
+  ['Kerzenlicht',[255,60,0,160]],['Warmweiß',[255,120,20,200]],['Neutralweiß',[0,0,0,255]],['Kaltweiß',[0,40,80,255]],['Volles Weiß',[255,255,255,255]]];
+
+// approximate on-screen colour of an RGBW mix at a given intensity (0..1)
+const mix = ([r,g,b,w], k = 1) => {
+  const c = [r + w, g + w * .96, b + w * .88].map(v => Math.round(Math.min(255, v) * k));
+  return `rgb(${c})`;
+};
+const lvl = () => S.blackout ? 0 : S.master / 255;
+
+// ---------- rendering ----------
+function renderBar() {
+  $('bar').innerHTML = S.spots.map((s, i) => {
+    const k = lvl() * S.dims[i] / 255, on = (s[0] + s[1] + s[2] + s[3]) * k > 0;
+    const glow = on ? Math.round(10 + 26 * k) + 'px' : '0px';
+    const isSel = sel === 'all' || sel === i;
+    return `<button class="pot${isSel ? ' sel' : ''}" data-i="${i}" aria-label="Spot ${i+1}" aria-pressed="${isSel}" style="--c:${mix(s, k)};--g:${glow}"><b></b><span>${i+1}</span></button>`;
+  }).join('');
+  $('all').setAttribute('aria-pressed', sel === 'all');
+  $('flag').textContent = S.blackout ? 'Blackout' : S.strobe ? 'Strobe aktiv' : '';
+}
+function curColor() { return S.spots[sel === 'all' ? 0 : sel]; }
+// never move a slider under the user's finger while updates come back from the node
+let drag = null;
+document.addEventListener('pointerdown', e => { if (e.target.type === 'range') drag = e.target; });
+['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { drag = null; }));
+const setRange = (el, v) => { if (el !== drag) el.value = v; };
+
+$('chans').innerHTML = CH.map(([k, name, col], j) =>
+  `<div class="row"><label for="c${k}">${name}</label><input type="range" id="c${k}" data-j="${j}" min="0" max="255" style="--t:linear-gradient(90deg,#000,${col})"><output id="v${k}"></output></div>`).join('');
+function renderEditor() {
+  $('edtitle').textContent = sel === 'all' ? 'Alle Spots' : `Spot ${sel + 1}`;
+  const c = curColor();
+  CH.forEach(([k], j) => { setRange($('c' + k), c[j]); $('v' + k).textContent = c[j]; });
+  const d = S.dims[sel === 'all' ? 0 : sel];
+  setRange($('dim'), d); $('dimv').textContent = Math.round(d / 2.55) + '%';
+  if (!picking) syncHS(c);
+  renderPickers(c);
+}
+function renderTop() {
+  setRange($('master'), S.master); $('masterv').textContent = Math.round(S.master / 2.55) + '%';
+  setRange($('strobe'), S.strobe); $('strobev').textContent = S.strobe ? S.strobe : 'aus';
+  $('blackout').setAttribute('aria-pressed', S.blackout);
+}
+function renderScenes() {
+  $('scenes').innerHTML = S.scenes.length ? S.scenes.map((s, i) =>
+    `<button class="scene" data-i="${i}"><i style="--c:${mix(s.spots[0])}"></i>${esc(s.name)}<span class="x" aria-hidden="true">×</span></button>`).join('')
+    : '<p class="note">Noch keine Szenen gespeichert.</p>';
+  $('scbox').classList.toggle('edit', editScenes);
+  $('scedit').setAttribute('aria-pressed', editScenes);
+  $('scnote').hidden = !editScenes;
+}
+// the 18 DMX values the node currently sends
+function dmxFrame() {
+  const k = S.blackout ? 0 : 1;
+  return [S.blackout ? 0 : S.master, ...S.spots.flatMap((s, i) => s.map(v => Math.round(v * k * S.dims[i] / 255))), S.blackout ? 0 : S.strobe];
+}
+function renderMon() {
+  const a = S.info.addr, f = dmxFrame(), cols = ['#ccc', ...Array(4).fill(CH.map(c => c[2])).flat(), '#ccc'];
+  $('addrnote').textContent = `Belegt die DMX-Kanäle ${a}–${a + 17}. An der Lampe: Adresse d.${String(a).padStart(3,'0')}, Modus 18ch.`;
+  $('mon').innerHTML = f.map((v, i) => `<div><small>${a + i}</small>${v}<em style="--c:${cols[i]};--v:${v/255}"></em></div>`).join('');
+}
+function renderInfo() {
+  const I = S.info, h = Math.floor(I.uptime / 3600), m = Math.floor(I.uptime % 3600 / 60);
+  const rows = [['Firmware', I.version], ['IP-Adresse', I.ip], ['WLAN', I.ssid || '–'], ['Signal', I.rssi + ' dBm'],
+    ['Temperatur', I.temp.toFixed(1).replace('.', ',') + ' °C'], ['Laufzeit', `${h} h ${m} min`], ['DMX-Rate', I.fps + ' Hz']];
+  $('info').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('wifistate').textContent = I.mode === 'ap' ? 'Einrichtungs-WLAN „Pocket-DMX-Setup“ aktiv.' : `Verbunden mit „${I.ssid}“.`;
+  if (document.activeElement !== $('addr')) $('addr').value = I.addr;
+}
+function renderAll() { renderBar(); renderTop(); renderEditor(); renderScenes(); renderMon(); renderInfo(); }
+
+// ---------- colour pickers ----------
+// pickers work in hue (0..360) and saturation (0..1) at full value; brightness is the spot slider
+let uiH = 20, uiS = 1, uiT = .5, picking = false, tab = 'kreis';
+try { tab = localStorage.getItem('pdmx-tab') || tab; $('auto').checked = localStorage.getItem('pdmx-auto') !== '0'; } catch (_) {}
+const hsv2rgb = (h, s) => [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); });
+function syncHS([r, g, b, w]) {                 // derive hue/saturation from the spot's RGBW
+  const ww = $('auto').checked ? w : 0;           // manual white is not part of the hue
+  const c = [r + ww, g + ww, b + ww].map(v => Math.min(255, v)), mx = Math.max(...c), mn = Math.min(...c);
+  if (!mx) return;
+  uiS = (mx - mn) / mx;
+  if (mx === mn) return;                         // grey: keep the last hue
+  const d = mx - mn, [R, G, B] = c;
+  uiH = (mx === R ? ((G - B) / d + 6) % 6 : mx === G ? (B - R) / d + 2 : (R - G) / d + 4) * 60;
+}
+const toRGBW = ([r, g, b], w = curColor()[3]) => { // move the common part of R, G and B to the white LEDs
+  if (!$('auto').checked) return [r, g, b, w];     // white comes from its own slider
+  const m = Math.min(r, g, b); return [r - m, g - m, b - m, m];
+};
+// white tone: warm (white + amber) .. neutral (white only) .. cold (white + blue); to be calibrated on the real lamp
+const CT = [[255, 90, 0, 255], [0, 0, 0, 255], [0, 50, 170, 255]];
+const ctMix = t => { const [a, b, k] = t < .5 ? [CT[0], CT[1], t * 2] : [CT[1], CT[2], t * 2 - 1]; return a.map((v, i) => Math.round(v + (b[i] - v) * k)); };
+function renderPickers(c) {
+  const col = `hsl(${uiH} 100% ${100 - uiS * 50}%)`, rad = uiH * Math.PI / 180;
+  const wm = $('wheel').firstChild, am = $('area').firstChild;
+  wm.style.left = 50 + Math.sin(rad) * uiS * 50 + '%'; wm.style.top = 50 - Math.cos(rad) * uiS * 50 + '%';
+  am.style.left = uiH / 360 * 100 + '%'; am.style.top = (1 - uiS) * 100 + '%';
+  wm.style.setProperty('--c', col); am.style.setProperty('--c', col);
+  setRange($('hue'), Math.round(uiH)); $('huev').textContent = Math.round(uiH) + '°';
+  setRange($('sat'), Math.round(uiS * 100)); $('satv').textContent = Math.round(uiS * 100) + '%';
+  $('sat').style.setProperty('--t', `linear-gradient(90deg,#fff,hsl(${uiH} 100% 50%))`);
+  setRange($('ct'), Math.round(uiT * 100)); $('ctv').textContent = uiT < .4 ? 'warm' : uiT > .6 ? 'kalt' : 'neutral';
+  $('readout').textContent = `Gesendet: Rot ${c[0]} · Grün ${c[1]} · Blau ${c[2]} · Weiß ${c[3]}`;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === tab));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.p === tab));
+  const hsTab = ['kreis', 'flaeche', 'leisten'].includes(tab);
+  $('autow').hidden = !hsTab;
+  $('wrow').hidden = !hsTab || $('auto').checked;
+  setRange($('wsl'), c[3]); $('wslv').textContent = c[3];
+}
+const pickHS = (key, w) => setColor(toRGBW(hsv2rgb(uiH, uiS), w), key);
+function dragPick(el, fn) {                      // pointer drag on wheel / area, without scrolling the page
+  const at = e => { const r = el.getBoundingClientRect(); fn(e.clientX - r.left, e.clientY - r.top, r.width, r.height); pickHS('pick'); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); picking = true; el.setPointerCapture(e.pointerId); at(e); });
+  el.addEventListener('pointermove', e => { if (picking) at(e); });
+  ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => { picking = false; }));
+}
+dragPick($('wheel'), (x, y, w, h) => {
+  const dx = x - w / 2, dy = y - h / 2;
+  uiH = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360; uiS = Math.min(1, Math.hypot(dx, dy) / (w / 2));
+});
+dragPick($('area'), (x, y, w, h) => {
+  uiH = Math.max(0, Math.min(359.9, x / w * 360)); uiS = Math.max(0, Math.min(1, 1 - y / h));
+});
+$('hue').oninput = e => { picking = true; uiH = +e.target.value; pickHS('pick'); picking = false; };
+$('sat').oninput = e => { picking = true; uiS = e.target.value / 100; pickHS('pick'); picking = false; };
+$('ct').oninput = e => { uiT = e.target.value / 100; setColor(ctMix(uiT), 'pick'); };
+$('auto').onchange = () => {                     // switching to manual white starts with white off
+  try { localStorage.setItem('pdmx-auto', $('auto').checked ? '1' : '0'); } catch (_) {}
+  pickHS(undefined, 0);
+};
+$('wsl').oninput = e => { const c = curColor().slice(); c[3] = +e.target.value; picking = true; setColor(c, 'pick'); picking = false; };
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tab = b.dataset.t; try { localStorage.setItem('pdmx-tab', tab); } catch (_) {}
+  renderEditor();
+});
+
+// ---------- transport: WebSocket to the node, or a local simulation ----------
+const timers = {};
+function send(msg, key) {
+  // throttle slider traffic per control to ~20 messages/s; the last value always goes out
+  if (key) {
+    if (timers[key]) { timers[key].msg = msg; return; }
+    timers[key] = {msg: null};
+    setTimeout(() => { const t = timers[key]; delete timers[key]; if (t.msg) send(t.msg); }, 50);
+  }
+  if (live && ws.readyState === 1) ws.send(JSON.stringify(msg));
+  else simulate(msg);
+}
+function apply(m) {          // server -> client
+  if (m.type === 'state') Object.assign(S, m);
+  if (m.type === 'info') Object.assign(S.info, m.info);
+  renderAll();
+}
+function simulate(m) {       // what the firmware will do with a client message
+  if (m.type === 'set') {
+    if ('master' in m) S.master = m.master;
+    if ('blackout' in m) S.blackout = m.blackout;
+    if ('strobe' in m) S.strobe = m.strobe;
+    if (m.rgbw) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.spots[i] = m.rgbw.slice());
+    if ('dim' in m) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.dims[i] = m.dim);
+  } else if (m.type === 'scene') {
+    const i = S.scenes.findIndex(s => s.name === m.name);
+    if (m.op === 'save') { const s = {name: m.name, master: S.master, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; i < 0 ? S.scenes.push(s) : S.scenes[i] = s; }
+    if (m.op === 'load' && i >= 0) { S.master = S.scenes[i].master; S.spots = S.scenes[i].spots.map(x => x.slice()); S.dims = (S.scenes[i].dims || [255,255,255,255]).slice(); S.blackout = false; }
+    if (m.op === 'delete' && i >= 0) S.scenes.splice(i, 1);
+  } else if (m.type === 'config') S.info.addr = m.addr;
+  renderAll();
+}
+function setConn(state) {
+  const c = $('conn');
+  c.className = state;
+  c.lastChild.textContent = state === 'ok' ? 'Verbunden' : state === 'off' ? 'Getrennt' : 'Demo';
+  $('demo').hidden = state !== 'demo';
+}
+function startDemo() {
+  live = false; setConn('demo');
+  S.scenes = [
+    {name: 'Warmweiß', master: 200, spots: Array(4).fill([255,110,10,220])},
+    {name: 'Sonnenuntergang', master: 230, spots: [[255,40,0,0],[255,80,0,0],[255,0,40,0],[160,0,90,0]]},
+    {name: 'Party', master: 255, spots: [[255,0,120,0],[0,200,255,0],[120,0,255,0],[0,255,60,0]]}];
+  renderAll();
+  // drift the simulated sensor values a little
+  setInterval(() => { S.info.uptime += 5; S.info.temp = 42 + Math.random() * 3; S.info.rssi = -55 - Math.round(Math.random() * 6); renderInfo(); }, 5000);
+}
+function connect() {
+  if (location.protocol !== 'http:') return startDemo();   // file:// or a preview host: no node behind it
+  let opened = false;
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { opened = live = true; setConn('ok'); };
+  ws.onmessage = e => { try { apply(JSON.parse(e.data)); } catch (_) {} };
+  ws.onclose = () => { if (!opened) return startDemo(); live = false; setConn('off'); setTimeout(connect, 2000); };
+}
+
+// ---------- interactions ----------
+$('bar').addEventListener('click', e => { const p = e.target.closest('.pot'); if (!p) return; sel = +p.dataset.i; renderBar(); renderEditor(); });
+$('all').onclick = () => { sel = sel === 'all' ? 0 : 'all'; renderBar(); renderEditor(); };
+$('master').oninput = e => { S.master = +e.target.value; renderTop(); renderBar(); send({type:'set', master:S.master}, 'master'); };
+$('dim').oninput = e => {
+  const d = +e.target.value; (sel === 'all' ? [0,1,2,3] : [sel]).forEach(i => S.dims[i] = d);
+  renderBar(); renderEditor(); send({type:'set', spot: sel, dim: d}, 'dim');
+};
+$('strobe').oninput = e => { S.strobe = +e.target.value; renderTop(); renderBar(); send({type:'set', strobe:S.strobe}, 'strobe'); };
+$('blackout').onclick = () => send({type:'set', blackout: !S.blackout});
+function setColor(rgbw, key) {
+  (sel === 'all' ? [0,1,2,3] : [sel]).forEach(i => S.spots[i] = rgbw.slice());
+  renderBar(); renderEditor(); send({type:'set', spot: sel, rgbw}, key);
+}
+$('chans').addEventListener('input', e => {
+  const j = +e.target.dataset.j, c = curColor().slice(); c[j] = +e.target.value;
+  setColor(c, 'col');
+});
+$('sw').innerHTML = SWATCH.map(([n, c], i) => `<button data-i="${i}" aria-label="${n}" title="${n}" style="--c:${mix(c)}"></button>`).join('');
+$('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setColor(SWATCH[b.dataset.i][1]); renderEditor(); });
+
+$('scenes').addEventListener('click', e => {
+  const b = e.target.closest('.scene'); if (!b) return;
+  const name = S.scenes[b.dataset.i].name;
+  send({type:'scene', op: editScenes ? 'delete' : 'load', name});
+});
+$('scedit').onclick = () => { editScenes = !editScenes; renderScenes(); };
+const open = id => $(id).classList.add('open'), close = id => $(id).classList.remove('open');
+$('scsave').onclick = () => { $('scname').value = ''; $('scwarn').hidden = true; open('savesheet'); $('scname').focus(); };
+$('scname').oninput = e => { $('scwarn').hidden = !S.scenes.some(s => s.name === e.target.value.trim()); };
+$('savex').onclick = () => close('savesheet');
+$('saveok').onclick = () => { const n = $('scname').value.trim(); if (!n) return $('scname').focus(); send({type:'scene', op:'save', name:n}); close('savesheet'); };
+
+$('gear').onclick = () => { renderMon(); renderInfo(); open('setsheet'); };
+$('setx').onclick = () => close('setsheet');
+document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e => { if (e.target === s) s.classList.remove('open'); }));
+$('addr').onchange = e => { const a = Math.max(1, Math.min(495, Math.round(+e.target.value) || 1)); e.target.value = a; send({type:'config', addr:a}); };
+
+// WLAN setup (HTTP endpoints on the node; simulated in demo mode)
+let nets = [], pick = null;
+const bars = r => r > -60 ? 'stark' : r > -72 ? 'mittel' : 'schwach';
+function renderNets() {
+  $('nets').innerHTML = nets.map((n, i) => `<button class="net" data-i="${i}" aria-pressed="${pick === i}"><span>${esc(n.ssid)}</span><span class="note">${bars(n.rssi)}</span></button>`).join('');
+}
+$('nets').addEventListener('click', e => { const b = e.target.closest('.net'); if (!b) return; pick = +b.dataset.i; renderNets(); $('wpass').focus(); });
+$('wscan').onclick = async () => {
+  $('wmsg').textContent = 'Suche Netzwerke …';
+  try {
+    nets = live ? await (await fetch('/api/wifi/scan')).json()
+                : [{ssid:'Heimnetz', rssi:-52}, {ssid:'Heimnetz-Gast', rssi:-61}, {ssid:'Nachbar-WLAN', rssi:-80}];
+    $('wmsg').textContent = live ? '' : 'Beispielnetze (Demo).';
+  } catch (_) { $('wmsg').textContent = 'Suche fehlgeschlagen.'; }
+  renderNets();
+};
+$('wjoin').onclick = async () => {
+  if (pick === null) return void ($('wmsg').textContent = 'Bitte zuerst ein Netzwerk wählen.');
+  const body = JSON.stringify({ssid: nets[pick].ssid, pass: $('wpass').value});
+  if (!live) return void ($('wmsg').textContent = `Demo: Der Node würde sich jetzt mit „${nets[pick].ssid}“ verbinden und neu starten.`);
+  try { await fetch('/api/wifi', {method:'POST', headers:{'Content-Type':'application/json'}, body});
+        $('wmsg').textContent = 'Gespeichert. Der Node verbindet sich neu – danach unter http://pocket-dmx.local erreichbar.'; }
+  catch (_) { $('wmsg').textContent = 'Speichern fehlgeschlagen.'; }
+};
+
+// firmware update (raw .bin upload with password; simulated in demo mode)
+$('fwgo').onclick = () => {
+  const f = $('fw').files[0], p = $('fwprog');
+  if (!f) return void ($('fwmsg').textContent = 'Bitte eine Firmware-Datei (.bin) wählen.');
+  p.hidden = false; p.value = 0; $('fwmsg').textContent = 'Lade hoch …';
+  if (!live) {
+    const t = setInterval(() => { p.value += 5; if (p.value >= 100) { clearInterval(t); $('fwmsg').textContent = 'Demo: Update geprüft. Der Node würde jetzt neu starten.'; } }, 80);
+    return;
+  }
+  const x = new XMLHttpRequest();
+  x.open('POST', '/api/ota'); x.setRequestHeader('X-Update-Password', $('fwpass').value);
+  x.upload.onprogress = e => { if (e.lengthComputable) p.value = e.loaded / e.total * 100; };
+  x.onload = () => { $('fwmsg').textContent = x.status === 200 ? 'Update erfolgreich. Der Node startet neu.' : x.status === 401 ? 'Falsches Update-Passwort.' : 'Update fehlgeschlagen.'; };
+  x.onerror = () => { $('fwmsg').textContent = 'Verbindung abgebrochen.'; };
+  x.send(f);
+};
+$('reboot').onclick = () => { if (live) fetch('/api/reboot', {method:'POST'}); else $('fwmsg').textContent = 'Demo: Der Node würde jetzt neu starten.'; };
+
+renderAll();
+connect();
+}
+</script>
+</body>
+</html>
