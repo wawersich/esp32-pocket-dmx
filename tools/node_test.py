@@ -90,6 +90,7 @@ async def main():
     check("fps about 100", 90 <= info.get("fps", 0) <= 110, info.get("fps"))
 
     # set on A -> B sees it, dmx readback correct
+    await a.send(json.dumps({"type": "set", "play": False}))    # a running sequence would hide the colour
     v = 86 if orig["spots"][0] == [85, 85, 85, 85] else 85      # must differ, or nothing is sent
     await a.send(json.dumps({"type": "set", "spot": 0, "rgbw": [v] * 4, "dim": 255}))
     m = await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["spots"][0] == [v] * 4)
@@ -197,6 +198,17 @@ async def main():
     m = await recv_until(b, lambda m: m["type"] == "info" and m["info"].get("white") == info["white"])
     check("white calibration restored", m is not None, info["white"])
 
+    # rename: content and position stay; a taken name is refused
+    await a.send(json.dumps({"type": "scene", "op": "rename", "name": "Testszene 2", "new": "Testszene 3"}))
+    m = await recv_until(b, lambda m: has_list(m) and "Testszene 3" in names(m) and "Testszene 2" not in names(m))
+    s3 = m and next(s for s in m["scenes"] if s["name"] == "Testszene 3")
+    check("rename keeps content and position", m is not None and names(m)[0] == "Testszene 3" and s3["master"] == 12)
+    await a.send(json.dumps({"type": "scene", "op": "rename", "name": "Testszene 3", "new": "Testszene ä"}))
+    e = await recv_until(a, lambda m: m["type"] == "error")
+    check("rename to a taken name -> error", e is not None, e and e.get("msg"))
+    await a.send(json.dumps({"type": "scene", "op": "rename", "name": "Testszene 3", "new": "Testszene 2"}))
+    await recv_until(b, lambda m: has_list(m) and "Testszene 2" in names(m))
+
     for nm in ("Testszene ä", "Testszene 2"):
         await a.send(json.dumps({"type": "scene", "op": "delete", "name": nm}))
     m = await recv_until(b, lambda m: has_list(m) and not any(x.startswith("Testszene") for x in names(m)))
@@ -211,9 +223,11 @@ async def main():
           m and m.get("pos"))
     seen = set()
     end = time.monotonic() + 2.5
+    k = 0
     while time.monotonic() < end:
         # a small real change makes the node send its state, which carries the DMX read-back
-        await a.send(json.dumps({"type": "set", "spot": 3, "dim": 254 + len(seen) % 2}))
+        k += 1
+        await a.send(json.dumps({"type": "set", "spot": 3, "dim": 254 + k % 2}))
         m = await recv_until(a, lambda m: m["type"] == "state" and "dmx" in m, 0.5)
         if m:
             seen.add(tuple(m["dmx"][1:4]))

@@ -119,7 +119,7 @@ void pdmx_dmx_cfg_normalize(pdmx_dmx_cfg_t *cfg);
 /* ---------- client messages ---------- */
 
 typedef enum { PDMX_MSG_SET, PDMX_MSG_SCENE, PDMX_MSG_CONFIG } pdmx_msg_type_t;
-typedef enum { PDMX_SCENE_SAVE, PDMX_SCENE_LOAD, PDMX_SCENE_DELETE, PDMX_SCENE_MOVE } pdmx_scene_op_t;
+typedef enum { PDMX_SCENE_SAVE, PDMX_SCENE_LOAD, PDMX_SCENE_DELETE, PDMX_SCENE_MOVE, PDMX_SCENE_RENAME } pdmx_scene_op_t;
 
 typedef struct {
     pdmx_msg_type_t type;
@@ -135,6 +135,7 @@ typedef struct {
     struct {
         pdmx_scene_op_t op;
         char name[PDMX_SCENE_NAME_BYTES + 1];
+        char new_name[PDMX_SCENE_NAME_BYTES + 1];   /* rename */
         bool has_values;              /* save: store these values instead of the current light */
         uint8_t master;
         pdmx_seq_t spot[PDMX_SPOTS];
@@ -189,6 +190,9 @@ int pdmx_scene_save(pdmx_scenes_t *sc, const char *name, const pdmx_light_t *l);
 bool pdmx_scene_load(const pdmx_scenes_t *sc, const char *name, pdmx_light_t *l);
 /* Returns the slot freed, or -1 if not found. */
 int pdmx_scene_delete(pdmx_scenes_t *sc, const char *name);
+/* Rename a scene (content and position stay). Returns the slot, -1 if `name` is unknown,
+ * -2 if `new_name` belongs to another scene. */
+int pdmx_scene_rename(pdmx_scenes_t *sc, const char *name, const char *new_name);
 /* Fill `order` with the used slots in list order; returns how many. */
 int pdmx_scene_order(const pdmx_scenes_t *sc, int order[PDMX_MAX_SCENES]);
 /* Move the scene to list position `to` (clamped) and renumber all seq values 0..n-1.

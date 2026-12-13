@@ -260,6 +260,15 @@ static void on_ws_message(int fd, const char *data, size_t len)
                 } else {
                     dirty = (uint32_t)1 << slot;
                 }
+            } else if (m.scene.op == PDMX_SCENE_RENAME) {
+                int slot = pdmx_scene_rename(&s_scenes, m.scene.name, m.scene.new_name);
+                if (slot == -1) {
+                    err = "Diese Szene gibt es nicht mehr.";
+                } else if (slot == -2) {
+                    err = "Eine Szene mit diesem Namen gibt es schon.";
+                } else {
+                    dirty = (uint32_t)1 << slot;
+                }
             } else if (m.scene.op == PDMX_SCENE_MOVE) {
                 int32_t changed = pdmx_scene_move(&s_scenes, m.scene.name, m.scene.to);
                 if (changed < 0) {

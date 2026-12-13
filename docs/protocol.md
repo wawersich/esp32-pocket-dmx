@@ -152,6 +152,7 @@ Numbers are rounded and clamped to 0-255. Wrong types are rejected with an
 {"type":"scene","op":"load","name":"Party"}
 {"type":"scene","op":"delete","name":"Party"}
 {"type":"scene","op":"move","name":"Party","to":0}
+{"type":"scene","op":"rename","name":"Party","new":"Feier"}
 {"type":"scene","op":"save","name":"Party","master":200,"seq":[{…},{…},{…},{…}],"dims":[255,255,255,255],"to":2}
 ```
 
@@ -166,6 +167,8 @@ Numbers are rounded and clamped to 0-255. Wrong types are rejected with an
 - `move` puts the scene at list position `to` (0-based, clamped to the end of
   the list). An unknown name is an error. `to` with `load` or `delete` is an
   error, too.
+- `rename` gives the scene a new name; content and position stay. An unknown
+  name or a new name that another scene already has is an error.
 - `load` restores those values, selects the first colour of every spot, starts
   playing and ends a blackout. Strobe is left as it is.
 - The scene list is sent to all clients after every scene message that could be

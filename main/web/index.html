@@ -198,7 +198,7 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
 <section id="scbox">
   <h2>Szenen</h2>
   <div id="scenes"></div>
-  <div class="acts"><button id="scsave">Als neue Szene speichern</button><button id="scover">Szene überschreiben</button>
+  <div class="acts"><button id="scsave">Als neue Szene speichern</button><button id="scover">Szene überschreiben</button><button id="scren">Szene umbenennen</button>
     <div id="sctrash" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Zum Löschen hierher ziehen</div></div>
 </section>
 </main>
@@ -206,7 +206,7 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
 <div id="undo" role="status" hidden><span id="undotext"></span><button id="undobtn">Rückgängig</button></div>
 
 <div class="sheet" id="savesheet"><div>
-  <div class="shead"><h2>Neue Szene</h2><button id="savex">Abbrechen</button></div>
+  <div class="shead"><h2 id="savetitle">Neue Szene</h2><button id="savex">Abbrechen</button></div>
   <label for="scname" class="note">Name</label>
   <input type="text" id="scname" maxlength="24" autocomplete="off">
   <p class="note" id="scwarn" hidden>Eine Szene mit diesem Namen gibt es schon.</p>
@@ -390,7 +390,7 @@ function markScene() {
 }
 // buttons and the undo bar around the tiles
 function renderSceneUi() {
-  $('scover').disabled = !(curScene && sceneBy(curScene));   // needs a loaded scene
+  $('scover').disabled = $('scren').disabled = !(curScene && sceneBy(curScene));   // both act on the loaded scene
   $('undo').hidden = !undo; $('undotext').textContent = undo ? undo.text : '';
   document.body.classList.toggle('undo', !!undo);
 }
@@ -474,7 +474,23 @@ function renderRate(ms) {
   $('rate').innerHTML = opts.map(v => `<option value="${v}">${Math.round(1000 / v)} Hz${RATES.includes(v) ? '' : ' (begrenzt)'}</option>`).join('');
   $('rate').value = ms;
 }
-function renderAll() { renderBar(); renderTop(); renderEditor(); renderScenes(); renderMon(); renderInfo(); }
+// Loading a scene can change the height of the spot editor above the tiles (the sequence sliders
+// appear or vanish). Browsers on the iPhone do not keep the page still then, so for a moment the page
+// keeps the tile area where it was on the screen. Only a change of the area's place in the page
+// (something above got taller or shorter) is evened out; scrolling by the user is never undone.
+let anchor = null;
+function keepTile() {
+  const r = $('scenes').getBoundingClientRect();
+  anchor = {screen: r.top, doc: r.top + scrollY, until: performance.now() + 1500};
+}
+function holdAnchor() {
+  if (!anchor) return;
+  if (performance.now() > anchor.until) return void (anchor = null);
+  const top = $('scenes').getBoundingClientRect().top, doc = top + scrollY;
+  if (Math.abs(doc - anchor.doc) >= 1) { scrollBy(0, top - anchor.screen); anchor.doc = doc; }
+  anchor.screen = $('scenes').getBoundingClientRect().top;   // what the user sees now is the new aim
+}
+function renderAll() { renderBar(); renderTop(); renderEditor(); renderScenes(); renderMon(); renderInfo(); holdAnchor(); }
 
 // ---------- colour pickers ----------
 // pickers work in hue (0..360) and saturation (0..1); with automatic white the colour is at full value
@@ -658,6 +674,10 @@ function simScene(m) {
   if (m.op === 'load' && i >= 0) { Object.assign(S, sceneVals(S.scenes[i])); S.show = [0,0,0,0]; S.play = true; seqRestart(); S.blackout = false; }
   if (m.op === 'delete' && i >= 0) S.scenes.splice(i, 1);
   if (m.op === 'move' && i >= 0) moveTo(m.to);
+  if (m.op === 'rename' && i >= 0) {
+    if (S.scenes.some(s => s.name === m.new && s.name !== m.name)) { toast('Eine Szene mit diesem Namen gibt es schon.'); return false; }
+    S.scenes[i] = {...S.scenes[i], name: m.new};
+  }
   return true;
 }
 function sceneOp(m) {        // run a scene action here and on the node
@@ -824,7 +844,8 @@ $('scenes').addEventListener('click', e => {
   const b = e.target.closest('.scene'); if (!b) return;
   const name = S.scenes[b.dataset.i].name;
   if (noClick) return void (noClick = false);     // this click ends a drag
-  if (sceneOp({type:'scene', op:'load', name})) { setCur(name); renderScenes(); }
+  keepTile();
+  if (sceneOp({type:'scene', op:'load', name})) { setCur(name); renderScenes(); holdAnchor(); }
 });
 $('scover').onclick = () => { if (curScene && sceneBy(curScene)) saveScene(curScene); };   // the loaded scene
 $('scenes').addEventListener('dragstart', e => e.preventDefault());
@@ -973,11 +994,31 @@ $('undobtn').onclick = () => {
   renderScenes();
 };
 const open = id => $(id).classList.add('open'), close = id => $(id).classList.remove('open');
-$('scsave').onclick = () => { $('scname').value = ''; $('scwarn').hidden = true; $('saveok').disabled = false; open('savesheet'); $('scname').focus(); };
-$('scname').oninput = e => { const dup = !!sceneBy(e.target.value.trim()); $('scwarn').hidden = !dup; $('saveok').disabled = dup; };
+// The name sheet serves "Als neue Szene speichern" and "Szene umbenennen" (renaming = the loaded scene).
+let renaming = null;
+function nameSheet(title, value, rename) {
+  renaming = rename;
+  $('savetitle').textContent = title; $('scname').value = value;
+  $('scwarn').hidden = true; $('saveok').disabled = false;
+  open('savesheet'); $('scname').focus(); $('scname').select();
+}
+const nameTaken = n => !!sceneBy(n) && n !== renaming;
+$('scsave').onclick = () => nameSheet('Neue Szene', '', null);
+$('scren').onclick = () => { if (curScene && sceneBy(curScene)) nameSheet('Szene umbenennen', curScene, curScene); };
+$('scname').oninput = e => { const dup = nameTaken(e.target.value.trim()); $('scwarn').hidden = !dup; $('saveok').disabled = dup; };
 $('savex').onclick = () => close('savesheet');
 $('scname').onkeydown = e => { if (e.key === 'Enter') $('saveok').click(); };
-$('saveok').onclick = () => { const n = $('scname').value.trim(); if (!n || sceneBy(n)) return $('scname').focus(); if (saveScene(n)) close('savesheet'); };
+$('saveok').onclick = () => {
+  const n = $('scname').value.trim(); if (!n || nameTaken(n)) return $('scname').focus();
+  if (renaming === null) { if (saveScene(n)) close('savesheet'); return; }
+  const old = renaming;
+  if (n === old) return close('savesheet');
+  if (!sceneOp({type:'scene', op:'rename', name: old, new: n})) return;
+  close('savesheet');
+  setCur(n);
+  setUndo(`„${old}“ heißt jetzt „${n}“`, {type:'scene', op:'rename', name: n, new: old}, n, old);
+  renderScenes();
+};
 
 $('gear').onclick = () => { renderMon(); renderInfo(); open('setsheet'); };
 $('setx').onclick = () => { calStop(); close('setsheet'); };

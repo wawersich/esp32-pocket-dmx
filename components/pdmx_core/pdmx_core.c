@@ -351,6 +351,8 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
         m->scene.op = PDMX_SCENE_DELETE;
     } else if (strcmp(op->valuestring, "move") == 0) {
         m->scene.op = PDMX_SCENE_MOVE;
+    } else if (strcmp(op->valuestring, "rename") == 0) {
+        m->scene.op = PDMX_SCENE_RENAME;
     } else {
         return "Unbekannte Szenen-Aktion.";
     }
@@ -360,6 +362,14 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
     }
     strcpy(m->scene.name, name->valuestring);   /* length checked by pdmx_scene_name_valid */
     m->scene.has_values = m->scene.has_to = false;
+
+    const cJSON *nn = cJSON_GetObjectItemCaseSensitive(root, "new");
+    if (nn || m->scene.op == PDMX_SCENE_RENAME) {
+        if (m->scene.op != PDMX_SCENE_RENAME || !cJSON_IsString(nn) || !pdmx_scene_name_valid(nn->valuestring)) {
+            return "Ungültiger neuer Name (1 bis 24 Zeichen).";
+        }
+        strcpy(m->scene.new_name, nn->valuestring);
+    }
 
     const cJSON *to = cJSON_GetObjectItemCaseSensitive(root, "to");
     if (to || m->scene.op == PDMX_SCENE_MOVE) {
@@ -685,6 +695,21 @@ int pdmx_scene_delete(pdmx_scenes_t *sc, const char *name)
     if (i >= 0) {
         memset(&sc->slot[i], 0, sizeof(sc->slot[i]));
     }
+    return i;
+}
+
+int pdmx_scene_rename(pdmx_scenes_t *sc, const char *name, const char *new_name)
+{
+    int i = pdmx_scene_find(sc, name);
+    if (i < 0) {
+        return -1;
+    }
+    int j = pdmx_scene_find(sc, new_name);
+    if (j >= 0 && j != i) {
+        return -2;
+    }
+    memset(sc->slot[i].name, 0, sizeof(sc->slot[i].name));
+    strncpy(sc->slot[i].name, new_name, PDMX_SCENE_NAME_BYTES);
     return i;
 }
 

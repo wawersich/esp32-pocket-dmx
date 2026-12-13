@@ -453,6 +453,37 @@ static void test_parse_scene_move_and_values(void)
     }
 }
 
+static void test_scene_rename(void)
+{
+    pdmx_scenes_t sc;
+    memset(&sc, 0, sizeof(sc));
+    pdmx_light_t l = sample_light();
+    pdmx_scene_save(&sc, "A", &l);
+    pdmx_scene_save(&sc, "B", &l);
+    sc.slot[0].master = 7;
+    TEST_ASSERT_EQUAL_INT(0, pdmx_scene_rename(&sc, "A", "Abend"));
+    TEST_ASSERT_EQUAL_INT(-1, pdmx_scene_find(&sc, "A"));
+    TEST_ASSERT_EQUAL_INT(0, pdmx_scene_find(&sc, "Abend"));
+    TEST_ASSERT_EQUAL_UINT8(7, sc.slot[0].master);              /* content and position stay */
+    TEST_ASSERT_EQUAL_INT(-2, pdmx_scene_rename(&sc, "Abend", "B"));
+    TEST_ASSERT_EQUAL_INT(-1, pdmx_scene_rename(&sc, "X", "Y"));
+    TEST_ASSERT_EQUAL_INT(1, pdmx_scene_rename(&sc, "B", "B"));   /* same name: fine */
+    /* a shorter name leaves no rest of the old one behind (pack writes the stored bytes) */
+    pdmx_scene_rename(&sc, "Abend", "Ab");
+    uint8_t buf[PDMX_SCENE_BLOB_MAX];
+    pdmx_scene_t r;
+    TEST_ASSERT_TRUE(pdmx_scene_unpack(buf, pdmx_scene_pack(&sc.slot[0], buf, sizeof(buf)), &r));
+    TEST_ASSERT_EQUAL_STRING("Ab", r.name);
+
+    pdmx_msg_t m;
+    TEST_ASSERT_NULL(parse("{\"type\":\"scene\",\"op\":\"rename\",\"name\":\"A\",\"new\":\"Gr\u00fcn\"}", &m));
+    TEST_ASSERT_EQUAL(PDMX_SCENE_RENAME, m.scene.op);
+    TEST_ASSERT_EQUAL_STRING("Grün", m.scene.new_name);
+    TEST_ASSERT_NOT_NULL(parse("{\"type\":\"scene\",\"op\":\"rename\",\"name\":\"A\"}", &m));
+    TEST_ASSERT_NOT_NULL(parse("{\"type\":\"scene\",\"op\":\"rename\",\"name\":\"A\",\"new\":\"  \"}", &m));
+    TEST_ASSERT_NOT_NULL(parse("{\"type\":\"scene\",\"op\":\"load\",\"name\":\"A\",\"new\":\"B\"}", &m));
+}
+
 static void test_scene_move_edges(void)
 {
     pdmx_scenes_t sc;
@@ -946,6 +977,7 @@ int main(void)
     RUN_TEST(test_scene_move);
     RUN_TEST(test_parse_scene_move_and_values);
     RUN_TEST(test_scene_move_edges);
+    RUN_TEST(test_scene_rename);
     RUN_TEST(test_parse_deep_nesting);
     RUN_TEST(test_seq_fade_maths);
     RUN_TEST(test_seq_output);
