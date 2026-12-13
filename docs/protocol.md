@@ -7,6 +7,31 @@ plain HTTP endpoints under `/api/`.
 The page in `main/web/index.html` contains a demo mode (`simulate()`) that
 mirrors the behaviour described here.
 
+## Colour sequences
+
+Every spot has a colour sequence: 1 to 8 colours, a time per colour and a fade
+share. With one colour the spot simply shows it. With more, the node plays them
+in a loop while `play` is on: each colour lasts `t` ms; during the first `f` %
+of that time it fades in from the colour before, then it holds. `f` = 0 is a
+hard change, 100 a fade all the time. The node renders the sequences itself
+(every 20 ms), so they run without a phone and continue after a restart.
+
+```json
+{"c":["ff000000","00ff0000","0000ff00"],"t":400,"f":0}
+```
+
+| Field | Meaning                                                     |
+|-------|-------------------------------------------------------------|
+| `c`   | 1-8 colours as text `"rrggbbww"` (hex, red, green, blue, white) |
+| `t`   | time per colour in ms, 200-60000 (rounded and clamped)       |
+| `f`   | fade share in %, 0-100                                        |
+
+Each spot also has a *selected colour* (`cur`): the one that is being edited
+and that the spot shows while stopped. `rgbw` messages change the selected
+colour. Changing `t` while a sequence runs keeps the progress of the running
+colour (e.g. half faded in) and goes on at the new speed; `play` from stopped
+and loading a scene start all sequences together.
+
 ## Server -> client
 
 ### `state` (light state)
@@ -18,6 +43,8 @@ change (coalesced, at most 20 per second).
 {"type":"state","master":230,"blackout":false,"strobe":0,
  "spots":[[255,96,0,0],[255,0,60,40],[0,90,255,0],[255,140,40,120]],
  "dims":[255,255,200,255],
+ "seq":[{"c":["ff600000"],"t":2000,"f":50},{"c":["ff003c28","ffa00000"],"t":400,"f":0},…],
+ "cur":[0,1,0,0],"play":true,"pos":[0,215,0,0],
  "dmx":[230,255,96,0,0,255,0,60,40,0,71,200,0,255,140,40,120,0]}
 ```
 
@@ -26,9 +53,13 @@ change (coalesced, at most 20 per second).
 | `master`   | 0-255, lamp channel 1 (overall dimmer)                               |
 | `blackout` | `true` = all 18 channels are sent as 0, the rest of the state is kept |
 | `strobe`   | 0-255, lamp channel 18 (0 = off). Always 0 after power-up            |
-| `spots`    | 4 × `[R,G,B,W]`, 0-255 each: the colour of each spot                |
+| `spots`    | 4 × `[R,G,B,W]`, 0-255 each: the selected colour of each spot      |
 | `dims`     | 4 × 0-255: brightness per spot, applied by the node                  |
-| `dmx`      | the 18 values the node has put into its DMX send buffer, starting at the start address |
+| `seq`      | 4 colour sequences, see above                                         |
+| `cur`      | 4 × index of the selected colour                                      |
+| `play`     | sequences run                                                         |
+| `pos`      | 4 × ms: position of each sequence in its cycle, for the page's preview |
+| `dmx`      | the 18 values the node has put into its DMX send buffer, starting at the start address; while a sequence runs this is the moment of sending |
 
 Channel values: ch1 = `master`, ch2-17 = `round(colour × dim / 255)`,
 ch18 = `strobe`; all 0 during blackout.
@@ -39,8 +70,12 @@ Sent to a client right after it connects, and to all clients after every scene
 operation. The page merges it into its state, like the light state above.
 
 ```json
-{"type":"state","scenes":[{"name":"Warm","master":200,"spots":[[...],[...],[...],[...]],"dims":[255,255,255,255]}]}
+{"type":"state","scenes":[{"name":"Warm","master":200,"dims":[255,255,255,255],"seq":[{"c":["ff6e0adc"],"t":2000,"f":50},…]}]}
 ```
+
+A scene stores the sequences of the four spots (scenes saved by the first
+firmware appear with one colour per spot). The list is built scene by scene;
+with 16 scenes of 8 colours per spot it is about 10 KB.
 
 Scenes are listed in their stored order: new scenes are appended, `move` changes the
 order. The order survives a restart.
@@ -67,6 +102,8 @@ message.
 | `ssid`     | configured home network, `""` if none                                   |
 | `addr`     | DMX start address (1-495)                                               |
 | `white`    | lamp calibration `[R,G,B]`, see `config`                                |
+| `pos`      | position of each sequence in ms (every 5 s, keeps the preview in step)  |
+| `heap`, `heap_min` | free memory now and the lowest seen since start, in bytes        |
 | `mode`     | `sta` = home network only, `ap` = setup WLAN only (no home network configured), `apsta` = home network configured but not reachable, setup WLAN on as well |
 | `frame`    | `short` = only as many slots as needed, `full` = always 512 slots       |
 | `interval` | time between two DMX frames in ms                                       |
@@ -85,8 +122,8 @@ Sent only to the client whose message was rejected.
 
 ### `set`
 
-Any combination of the fields below. `spot` is required with `rgbw` or `dim`
-and is `0`-`3` or `"all"`.
+Any combination of the fields below. `spot` is required with `rgbw`, `dim`,
+`seq` or `cur` and is `0`-`3` or `"all"`.
 
 ```json
 {"type":"set","master":200}
@@ -94,7 +131,16 @@ and is `0`-`3` or `"all"`.
 {"type":"set","strobe":0}
 {"type":"set","spot":2,"rgbw":[255,0,0,0]}
 {"type":"set","spot":"all","dim":128}
+{"type":"set","spot":1,"seq":{"c":["ff000000","0000ff00"],"t":1500,"f":50},"cur":1}
+{"type":"set","spot":1,"cur":0}
+{"type":"set","play":false}
 ```
+
+- `seq` replaces the whole sequence of the spot (the page sends it on every
+  change of colours, order, time or fade). `rgbw` and `seq` in one message is
+  an error.
+- `cur` selects a colour; it is clamped to the sequence.
+- `play` starts or stops all sequences.
 
 Numbers are rounded and clamped to 0-255. Wrong types are rejected with an
 `error`.
@@ -106,22 +152,28 @@ Numbers are rounded and clamped to 0-255. Wrong types are rejected with an
 {"type":"scene","op":"load","name":"Party"}
 {"type":"scene","op":"delete","name":"Party"}
 {"type":"scene","op":"move","name":"Party","to":0}
-{"type":"scene","op":"save","name":"Party","master":200,"spots":[[r,g,b,w],[...],[...],[...]],"dims":[255,255,255,255],"to":2}
+{"type":"scene","op":"save","name":"Party","master":200,"seq":[{…},{…},{…},{…}],"dims":[255,255,255,255],"to":2}
 ```
 
-- `save` stores `master`, `spots` and `dims` (not blackout, not strobe). An
-  existing scene with the same name is overwritten and keeps its position.
-- `save` with `master`, `spots` and `dims` stores these values instead of the
+- `save` stores `master`, the sequences and `dims` (not blackout, not strobe,
+  not `play`). An existing scene with the same name is overwritten and keeps
+  its position.
+- `save` with `master`, `seq` and `dims` stores these values instead of the
   current light (the page uses it to undo an overwrite or a delete). All three
-  must be present, or none. With `to`, the scene is also moved to that position.
+  must be present, or none. The older form with `spots` (4 colours) instead of
+  `seq` is still accepted; both together are an error. With `to`, the scene is
+  also moved to that position.
 - `move` puts the scene at list position `to` (0-based, clamped to the end of
   the list). An unknown name is an error. `to` with `load` or `delete` is an
   error, too.
-- `load` restores those values and ends a blackout. Strobe is left as it is.
+- `load` restores those values, selects the first colour of every spot, starts
+  playing and ends a blackout. Strobe is left as it is.
 - The scene list is sent to all clients after every scene message that could be
-  parsed, also after an error. After any message that is rejected before that
-  (malformed, invalid name), the sender alone gets the scene list. So every
-  scene message is answered with exactly one scene list.
+  parsed, also after an error, and also after a scene message that is rejected
+  before that (invalid name, invalid values). So every scene message is answered
+  with exactly one scene list.
+- Client messages may be up to 2048 bytes (the largest is the undo of a scene
+  with 8 colours per spot and a long name).
 - At most 16 scenes. Names: 1-24 characters, at most 96 bytes of UTF-8, no
   control characters, not only spaces. Invalid names are rejected, never
   shortened.

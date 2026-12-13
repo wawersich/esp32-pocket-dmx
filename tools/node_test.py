@@ -90,11 +90,12 @@ async def main():
     check("fps about 100", 90 <= info.get("fps", 0) <= 110, info.get("fps"))
 
     # set on A -> B sees it, dmx readback correct
-    await a.send(json.dumps({"type": "set", "spot": 0, "rgbw": [85, 85, 85, 85], "dim": 255}))
-    m = await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["spots"][0] == [85, 85, 85, 85])
+    v = 86 if orig["spots"][0] == [85, 85, 85, 85] else 85      # must differ, or nothing is sent
+    await a.send(json.dumps({"type": "set", "spot": 0, "rgbw": [v] * 4, "dim": 255}))
+    m = await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["spots"][0] == [v] * 4)
     check("B receives A's change", m is not None)
     if m:
-        check("dmx readback spot1", m["dmx"][1:5] == [85, 85, 85, 85], m["dmx"][:6])
+        check("dmx readback spot1", m["dmx"][1:5] == [v] * 4, m["dmx"][:6])
     await a.send(json.dumps({"type": "set", "spot": 1, "dim": 128}))
     m = await recv_until(b, lambda m: m["type"] == "state" and "dims" in m and m["dims"][1] == 128)
     if m:
@@ -157,8 +158,10 @@ async def main():
     await a.send(json.dumps({"type": "scene", "op": "save", "name": "Testszene 2", "to": 0, **vals}))
     m = await recv_until(b, lambda m: has_list(m) and "Testszene 2" in names(m))
     s2 = m and next(s for s in m["scenes"] if s["name"] == "Testszene 2")
-    check("save with values and position", m is not None and names(m)[0] == "Testszene 2"
-          and all(s2[k] == v for k, v in vals.items()), m and names(m))
+    hexc = lambda c: "".join(f"{v:02x}" for v in c)
+    check("save with values (old form) and position", m is not None and names(m)[0] == "Testszene 2"
+          and s2["master"] == 12 and s2["dims"] == vals["dims"]
+          and [q["c"] for q in s2["seq"]] == [[hexc(c)] for c in vals["spots"]], m and names(m))
     n = len(m["scenes"]) if m else 0
     await a.send(json.dumps({"type": "scene", "op": "move", "name": "Testszene ä", "to": 0}))
     m = await recv_until(b, lambda m: has_list(m) and names(m)[:2] == ["Testszene ä", "Testszene 2"])
@@ -199,10 +202,88 @@ async def main():
     m = await recv_until(b, lambda m: has_list(m) and not any(x.startswith("Testszene") for x in names(m)))
     check("scenes deleted", m is not None)
 
+    # --- colour sequences ---
+    seq = {"c": ["ff000000", "00ff0000", "0000ff00"], "t": 300, "f": 0}
+    await a.send(json.dumps({"type": "set", "spot": 0, "seq": seq, "cur": 1, "dim": 255}))
+    await a.send(json.dumps({"type": "set", "master": 255, "blackout": False, "play": True}))
+    m = await recv_until(b, lambda m: m["type"] == "state" and "seq" in m and m["seq"][0] == seq and m["cur"][0] == 1)
+    check("sequence set, broadcast to B", m is not None and m["spots"][0] == [0, 255, 0, 0] and m["play"] is True,
+          m and m.get("pos"))
+    seen = set()
+    end = time.monotonic() + 2.5
+    while time.monotonic() < end:
+        # a small real change makes the node send its state, which carries the DMX read-back
+        await a.send(json.dumps({"type": "set", "spot": 3, "dim": 254 + len(seen) % 2}))
+        m = await recv_until(a, lambda m: m["type"] == "state" and "dmx" in m, 0.5)
+        if m:
+            seen.add(tuple(m["dmx"][1:4]))
+        await asyncio.sleep(0.1)
+    check("DMX values follow the running sequence", {(255, 0, 0), (0, 255, 0), (0, 0, 255)} <= seen, sorted(seen))
+    await a.send(json.dumps({"type": "set", "play": False}))
+    m = await recv_until(b, lambda m: m["type"] == "state" and m.get("play") is False)
+    await asyncio.sleep(0.3)
+    await a.send(json.dumps({"type": "set", "spot": 3, "dim": 253}))
+    m = await recv_until(a, lambda m: m["type"] == "state" and "dmx" in m and m["dims"][3] == 253)
+    check("stopped: the selected colour", m is not None and m["dmx"][1:5] == [0, 255, 0, 0], m and m["dmx"][1:5])
+    st, r = selftest()
+    check("self-test with a stopped sequence", st == 200 and r.get("ok"), r.get("msg") if st == 200 else r)
+    await a.send(json.dumps({"type": "set", "play": True}))
+    st, r = selftest()
+    check("self-test while a sequence runs", st == 200 and r.get("ok"), r.get("msg") if st == 200 else r)
+
+    # a start shows the first colour at full strength, even with slow full fading
+    await a.send(json.dumps({"type": "set", "spot": 0, "seq": {"c": ["ff000000", "0000ff00"], "t": 60000, "f": 100}, "cur": 0}))
+    await a.send(json.dumps({"type": "set", "play": False}))
+    await recv_until(b, lambda m: m["type"] == "state" and m.get("play") is False)
+    await a.send(json.dumps({"type": "set", "play": True}))
+    await asyncio.sleep(0.5)
+    await a.send(json.dumps({"type": "set", "spot": 3, "dim": 252}))
+    m = await recv_until(a, lambda m: m["type"] == "state" and "dmx" in m and m["dims"][3] == 252)
+    check("start: first colour at full strength", m is not None and m["dmx"][1] >= 245 and m["dmx"][3] <= 10, m and m["dmx"][1:5])
+
+    # scene with sequences, undo message of the largest size
+    big = {"c": [f"{k:02x}{k:02x}{k:02x}{k:02x}" for k in range(8)], "t": 60000, "f": 100}
+    name = "😀" * 24
+    await a.send(json.dumps({"type": "scene", "op": "save", "name": name, "master": 200, "dims": [255] * 4,
+                             "seq": [big] * 4, "to": 0}, ensure_ascii=False))
+    m = await recv_until(b, lambda m: has_list(m) and name in names(m))
+    sc = m and next(s for s in m["scenes"] if s["name"] == name)
+    check("largest undo message accepted", sc is not None and sc["seq"][3] == big)
+    await a.send(json.dumps({"type": "scene", "op": "load", "name": name}))
+    m = await recv_until(b, lambda m: m["type"] == "state" and "seq" in m and m["seq"][2] == big and m["cur"] == [0, 0, 0, 0])
+    check("scene with sequences loads, first colours selected", m is not None and m["play"] is True)
+    await a.send(json.dumps({"type": "scene", "op": "delete", "name": name}))
+    m = await recv_until(b, lambda m: has_list(m) and name not in names(m))
+    check("scene with sequences deleted", m is not None)
+
+    # many full scenes: the list arrives complete, memory stays fine
+    made = [f"Voll {k}" for k in range(16 - len(names(m) if m else []))]
+    for nm in made:
+        await a.send(json.dumps({"type": "scene", "op": "save", "name": nm, "master": 1, "dims": [1] * 4, "seq": [big] * 4}))
+        await recv_until(b, lambda m: has_list(m) and nm in names(m))
+    c = await websockets.connect(WS, origin=BASE, max_size=None)
+    ic = await initial(c)
+    lst = ic.get("scenes", {}).get("scenes", [])
+    check("full scene list arrives complete on connect", len(lst) == 16 and all(len(q["c"]) == 8 for s in lst if s["name"] in made for q in s["seq"]),
+          f"{len(lst)} scenes")
+    info2 = ic.get("info", {}).get("info", {})
+    check("free memory with 16 full scenes", info2.get("heap_min", 0) > 40000, f"free {info2.get('heap')}, lowest {info2.get('heap_min')}")
+    await c.close()
+    for nm in made:
+        await a.send(json.dumps({"type": "scene", "op": "delete", "name": nm}))
+        await recv_until(b, lambda m: has_list(m) and nm not in names(m))
+
     # --- restore original light ---
     for i in range(4):
-        await a.send(json.dumps({"type": "set", "spot": i, "rgbw": orig["spots"][i], "dim": orig["dims"][i]}))
-    await a.send(json.dumps({"type": "set", "master": orig["master"], "strobe": 0, "blackout": orig["blackout"]}))
+        q = orig.get("seq", [None] * 4)[i]
+        msg = {"type": "set", "spot": i, "dim": orig["dims"][i]}
+        if q:
+            msg.update(seq=q, cur=orig["cur"][i])
+        else:
+            msg.update(rgbw=orig["spots"][i])
+        await a.send(json.dumps(msg))
+    await a.send(json.dumps({"type": "set", "master": orig["master"], "strobe": 0, "blackout": orig["blackout"],
+                             "play": orig.get("play", True)}))
     m = await recv_until(b, lambda m: m["type"] == "state" and "spots" in m and m["spots"] == orig["spots"]
                          and m["master"] == orig["master"] and m["dims"] == orig["dims"])
     check("original light restored", m is not None)

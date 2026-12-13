@@ -1,6 +1,7 @@
 #include "pdmx_core.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -8,12 +9,76 @@
 
 /* ---------- light state and DMX values ---------- */
 
+void pdmx_seq_single(pdmx_seq_t *q, const uint8_t c[4])
+{
+    memset(q, 0, sizeof(*q));
+    q->n = 1;
+    memcpy(q->c[0], c, 4);
+    q->t_ms = PDMX_SEQ_T_DEFAULT_MS;
+    q->fade = PDMX_SEQ_FADE_DEFAULT;
+}
+
+void pdmx_seq_normalize(pdmx_seq_t *q)
+{
+    if (q->n < 1) {
+        q->n = 1;
+    }
+    if (q->n > PDMX_SEQ_MAX) {
+        q->n = PDMX_SEQ_MAX;
+    }
+    memset(q->c[q->n], 0, (size_t)(PDMX_SEQ_MAX - q->n) * 4);
+    if (q->t_ms < PDMX_SEQ_T_MIN_MS) {
+        q->t_ms = PDMX_SEQ_T_MIN_MS;
+    }
+    if (q->t_ms > PDMX_SEQ_T_MAX_MS) {
+        q->t_ms = PDMX_SEQ_T_MAX_MS;
+    }
+    if (q->fade > 100) {
+        q->fade = 100;
+    }
+}
+
+void pdmx_seq_colour(const pdmx_seq_t *q, int64_t pos_us, uint8_t out[4])
+{
+    if (q->n < 2) {
+        memcpy(out, q->c[0], 4);
+        return;
+    }
+    const int64_t t = (int64_t)q->t_ms * 1000;           /* µs per colour */
+    if (pos_us < 0) {
+        pos_us = 0;
+    }
+    const int k = (int)((pos_us / t) % q->n);
+    const uint64_t r = (uint64_t)(pos_us % t);            /* µs into colour k */
+    const uint64_t f = (uint64_t)t * q->fade / 100;       /* fading part */
+    if (r >= f) {
+        memcpy(out, q->c[k], 4);
+        return;
+    }
+    const uint8_t *a = q->c[(k + q->n - 1) % q->n], *b = q->c[k];
+    for (int j = 0; j < 4; j++) {
+        out[j] = (uint8_t)((a[j] * (f - r) + b[j] * r + f / 2) / f);
+    }
+}
+
+bool pdmx_spot_runs(const pdmx_light_t *l, int i)
+{
+    return l->play && l->spot[i].n > 1;
+}
+
+const uint8_t *pdmx_spot_colour(const pdmx_light_t *l, int i)
+{
+    return l->spot[i].c[l->cur[i] < l->spot[i].n ? l->cur[i] : 0];
+}
+
 void pdmx_light_init(pdmx_light_t *l)
 {
     memset(l, 0, sizeof(*l));
     l->master = 128;                       /* half brightness on the very first start */
+    l->play = true;
+    const uint8_t white[4] = {0, 0, 0, 255};   /* neutral white */
     for (int i = 0; i < PDMX_SPOTS; i++) {
-        l->spots[i][3] = 255;              /* neutral white */
+        pdmx_seq_single(&l->spot[i], white);
         l->dims[i] = 255;
     }
 }
@@ -31,7 +96,7 @@ static uint8_t scale(uint8_t v, uint8_t d)
     return (uint8_t)(((unsigned)v * d + 127) / 255);   /* same as Math.round(v * d / 255) */
 }
 
-void pdmx_compute_channels(const pdmx_light_t *l, uint8_t out[PDMX_FIXTURE_CHANNELS])
+void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint8_t out[PDMX_FIXTURE_CHANNELS])
 {
     if (l->blackout) {
         memset(out, 0, PDMX_FIXTURE_CHANNELS);
@@ -39,20 +104,27 @@ void pdmx_compute_channels(const pdmx_light_t *l, uint8_t out[PDMX_FIXTURE_CHANN
     }
     out[0] = l->master;
     for (int i = 0; i < PDMX_SPOTS; i++) {
+        uint8_t c[4];
+        if (pos_us && pdmx_spot_runs(l, i)) {
+            pdmx_seq_colour(&l->spot[i], pos_us[i], c);
+        } else {
+            memcpy(c, pdmx_spot_colour(l, i), 4);
+        }
         for (int j = 0; j < 4; j++) {
-            out[1 + i * 4 + j] = scale(l->spots[i][j], l->dims[i]);
+            out[1 + i * 4 + j] = scale(c[j], l->dims[i]);
         }
     }
     out[PDMX_FIXTURE_CHANNELS - 1] = l->strobe;
 }
 
-void pdmx_render_universe(const pdmx_light_t *l, uint16_t addr, uint8_t universe[PDMX_UNIVERSE])
+void pdmx_render_universe(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint16_t addr,
+                          uint8_t universe[PDMX_UNIVERSE])
 {
     memset(universe, 0, PDMX_UNIVERSE);
     if (addr < PDMX_ADDR_MIN || addr > PDMX_ADDR_MAX) {
         return;
     }
-    pdmx_compute_channels(l, &universe[addr - 1]);
+    pdmx_compute_channels(l, pos_us, &universe[addr - 1]);
 }
 
 uint16_t pdmx_frame_slots(const pdmx_dmx_cfg_t *cfg)
@@ -123,6 +195,68 @@ static bool get_byte(const cJSON *item, uint8_t *out)
     return true;
 }
 
+/* "rrggbbww" -> 4 bytes */
+static bool get_hex_colour(const cJSON *it, uint8_t out[4])
+{
+    if (!cJSON_IsString(it) || strlen(it->valuestring) != 8) {
+        return false;
+    }
+    for (int j = 0; j < 4; j++) {
+        unsigned v = 0;
+        for (int k = 0; k < 2; k++) {
+            char ch = it->valuestring[j * 2 + k];
+            int d = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+                  : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
+            if (d < 0) {
+                return false;
+            }
+            v = v * 16 + (unsigned)d;
+        }
+        out[j] = (uint8_t)v;
+    }
+    return true;
+}
+
+/* {"c":["rrggbbww",...],"t":ms,"f":%} */
+static bool get_seq(const cJSON *o, pdmx_seq_t *q)
+{
+    const cJSON *c = cJSON_GetObjectItemCaseSensitive(o, "c");
+    const cJSON *t = cJSON_GetObjectItemCaseSensitive(o, "t");
+    const cJSON *f = cJSON_GetObjectItemCaseSensitive(o, "f");
+    double tv, fv;
+    if (!cJSON_IsObject(o) || !cJSON_IsArray(c) || !get_num(t, PDMX_SEQ_T_MIN_MS, PDMX_SEQ_T_MAX_MS, &tv)
+        || !get_num(f, 0, 100, &fv)) {
+        return false;
+    }
+    int n = cJSON_GetArraySize(c);
+    if (n < 1 || n > PDMX_SEQ_MAX) {
+        return false;
+    }
+    memset(q, 0, sizeof(*q));
+    q->n = (uint8_t)n;
+    q->t_ms = (uint16_t)tv;
+    q->fade = (uint8_t)fv;
+    for (int k = 0; k < n; k++) {
+        if (!get_hex_colour(cJSON_GetArrayItem(c, k), q->c[k])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool get_rgbw(const cJSON *a, uint8_t out[4])
+{
+    if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) != 4) {
+        return false;
+    }
+    for (int j = 0; j < 4; j++) {
+        if (!get_byte(cJSON_GetArrayItem(a, j), &out[j])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
 {
     const cJSON *it;
@@ -148,9 +282,22 @@ static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
         m->set.has_blackout = any = true;
     }
 
+    if ((it = cJSON_GetObjectItemCaseSensitive(root, "play")) != NULL) {
+        if (!cJSON_IsBool(it)) {
+            return "Ungültiger Wert für Abspielen.";
+        }
+        m->set.play = cJSON_IsTrue(it);
+        m->set.has_play = any = true;
+    }
+
     const cJSON *rgbw = cJSON_GetObjectItemCaseSensitive(root, "rgbw");
     const cJSON *dim = cJSON_GetObjectItemCaseSensitive(root, "dim");
-    if (rgbw || dim) {
+    const cJSON *seq = cJSON_GetObjectItemCaseSensitive(root, "seq");
+    const cJSON *cur = cJSON_GetObjectItemCaseSensitive(root, "cur");
+    if (rgbw && seq) {
+        return "Farbe und Farbfolge nicht in derselben Nachricht.";
+    }
+    if (rgbw || dim || seq || cur) {
         const cJSON *spot = cJSON_GetObjectItemCaseSensitive(root, "spot");
         if (cJSON_IsString(spot) && strcmp(spot->valuestring, "all") == 0) {
             m->set.spot = PDMX_SPOT_ALL;
@@ -162,15 +309,24 @@ static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
         }
     }
     if (rgbw) {
-        if (!cJSON_IsArray(rgbw) || cJSON_GetArraySize(rgbw) != 4) {
+        if (!get_rgbw(rgbw, m->set.rgbw)) {
             return "Ungültige Farbe.";
         }
-        for (int j = 0; j < 4; j++) {
-            if (!get_byte(cJSON_GetArrayItem(rgbw, j), &m->set.rgbw[j])) {
-                return "Ungültige Farbe.";
-            }
-        }
         m->set.has_rgbw = any = true;
+    }
+    if (seq) {
+        if (!get_seq(seq, &m->set.seq)) {
+            return "Ungültige Farbfolge.";
+        }
+        m->set.has_seq = any = true;
+    }
+    if (cur) {
+        double v;
+        if (!get_num(cur, 0, PDMX_SEQ_MAX - 1, &v)) {
+            return "Ungültige Farbauswahl.";
+        }
+        m->set.cur = (uint8_t)v;
+        m->set.has_cur = any = true;
     }
     if (dim) {
         if (!get_byte(dim, &m->set.dim)) {
@@ -216,26 +372,31 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
         m->scene.has_to = true;
     }
 
-    /* save with explicit values (used to undo an overwrite or a delete) */
+    /* save with explicit values (used to undo an overwrite or a delete): master, dims and either
+     * "seq" (4 sequences) or, the older form, "spots" (4 colours) */
     const cJSON *master = cJSON_GetObjectItemCaseSensitive(root, "master");
     const cJSON *spots = cJSON_GetObjectItemCaseSensitive(root, "spots");
+    const cJSON *seqs = cJSON_GetObjectItemCaseSensitive(root, "seq");
     const cJSON *dims = cJSON_GetObjectItemCaseSensitive(root, "dims");
-    if (master || spots || dims) {
-        if (m->scene.op != PDMX_SCENE_SAVE || !master || !spots || !dims || !get_byte(master, &m->scene.master)
-            || !cJSON_IsArray(spots) || cJSON_GetArraySize(spots) != PDMX_SPOTS
+    if (master || spots || seqs || dims) {
+        const cJSON *list = seqs ? seqs : spots;
+        if (m->scene.op != PDMX_SCENE_SAVE || !master || !list || !dims || (spots && seqs)
+            || !get_byte(master, &m->scene.master)
+            || !cJSON_IsArray(list) || cJSON_GetArraySize(list) != PDMX_SPOTS
             || !cJSON_IsArray(dims) || cJSON_GetArraySize(dims) != PDMX_SPOTS) {
             return "Ungültige Szenenwerte.";
         }
         for (int i = 0; i < PDMX_SPOTS; i++) {
-            const cJSON *sp = cJSON_GetArrayItem(spots, i);
-            if (!cJSON_IsArray(sp) || cJSON_GetArraySize(sp) != 4
-                || !get_byte(cJSON_GetArrayItem(dims, i), &m->scene.dims[i])) {
+            const cJSON *sp = cJSON_GetArrayItem(list, i);
+            uint8_t c[4];
+            if (!get_byte(cJSON_GetArrayItem(dims, i), &m->scene.dims[i])) {
                 return "Ungültige Szenenwerte.";
             }
-            for (int c = 0; c < 4; c++) {
-                if (!get_byte(cJSON_GetArrayItem(sp, c), &m->scene.spots[i][c])) {
-                    return "Ungültige Szenenwerte.";
-                }
+            if (seqs ? !get_seq(sp, &m->scene.spot[i]) : !get_rgbw(sp, c)) {
+                return "Ungültige Szenenwerte.";
+            }
+            if (!seqs) {
+                pdmx_seq_single(&m->scene.spot[i], c);
             }
         }
         m->scene.has_values = true;
@@ -338,11 +499,29 @@ bool pdmx_light_apply(pdmx_light_t *l, const pdmx_msg_t *m)
         l->blackout = m->set.blackout;
         changed = true;
     }
+    if (m->set.has_play && l->play != m->set.play) {
+        l->play = m->set.play;
+        changed = true;
+    }
     int first = m->set.spot == PDMX_SPOT_ALL ? 0 : m->set.spot;
     int last = m->set.spot == PDMX_SPOT_ALL ? PDMX_SPOTS - 1 : m->set.spot;
-    for (int i = first; (m->set.has_rgbw || m->set.has_dim) && i <= last; i++) {
-        for (int j = 0; m->set.has_rgbw && j < 4; j++) {
-            changed |= set_byte(&l->spots[i][j], m->set.rgbw[j]);
+    bool spot_fields = m->set.has_rgbw || m->set.has_dim || m->set.has_seq || m->set.has_cur;
+    for (int i = first; spot_fields && i <= last; i++) {
+        pdmx_seq_t *q = &l->spot[i];
+        if (m->set.has_seq && memcmp(q, &m->set.seq, sizeof(*q)) != 0) {
+            *q = m->set.seq;
+            pdmx_seq_normalize(q);
+            changed = true;
+        }
+        if (m->set.has_cur) {
+            changed |= set_byte(&l->cur[i], m->set.cur < q->n ? m->set.cur : (uint8_t)(q->n - 1));
+        }
+        if (l->cur[i] >= q->n) {                /* the sequence got shorter */
+            l->cur[i] = (uint8_t)(q->n - 1);
+            changed = true;
+        }
+        for (int j = 0; m->set.has_rgbw && j < 4; j++) {   /* the selected colour */
+            changed |= set_byte(&q->c[l->cur[i]][j], m->set.rgbw[j]);
         }
         if (m->set.has_dim) {
             changed |= set_byte(&l->dims[i], m->set.dim);
@@ -479,7 +658,7 @@ int pdmx_scene_save(pdmx_scenes_t *sc, const char *name, const pdmx_light_t *l)
     }
     pdmx_scene_t *s = &sc->slot[i];
     s->master = l->master;
-    memcpy(s->spots, l->spots, sizeof(s->spots));
+    memcpy(s->spot, l->spot, sizeof(s->spot));
     memcpy(s->dims, l->dims, sizeof(s->dims));
     return i;
 }
@@ -492,8 +671,10 @@ bool pdmx_scene_load(const pdmx_scenes_t *sc, const char *name, pdmx_light_t *l)
     }
     const pdmx_scene_t *s = &sc->slot[i];
     l->master = s->master;
-    memcpy(l->spots, s->spots, sizeof(l->spots));
+    memcpy(l->spot, s->spot, sizeof(l->spot));
     memcpy(l->dims, s->dims, sizeof(l->dims));
+    memset(l->cur, 0, sizeof(l->cur));
+    l->play = true;
     l->blackout = false;
     return true;
 }
@@ -558,62 +739,139 @@ int32_t pdmx_scene_move(pdmx_scenes_t *sc, const char *name, int to)
 
 /* ---------- storage format ---------- */
 
-size_t pdmx_state_pack(const pdmx_light_t *l, uint8_t *buf, size_t cap)
+/* sequence: n, t (2 bytes, little endian), fade, n colours */
+static size_t seq_pack(const pdmx_seq_t *q, uint8_t *p)
 {
-    if (cap < PDMX_STATE_BLOB_SIZE) {
+    p[0] = q->n;
+    p[1] = (uint8_t)q->t_ms;
+    p[2] = (uint8_t)(q->t_ms >> 8);
+    p[3] = q->fade;
+    memcpy(&p[4], q->c, (size_t)q->n * 4);
+    return 4 + (size_t)q->n * 4;
+}
+
+/* returns the bytes used, 0 if invalid or too short */
+static size_t seq_unpack(const uint8_t *p, size_t len, pdmx_seq_t *q)
+{
+    if (len < 4 || p[0] < 1 || p[0] > PDMX_SEQ_MAX || len < 4 + (size_t)p[0] * 4) {
         return 0;
     }
-    buf[0] = PDMX_STATE_BLOB_VERSION;
-    buf[1] = l->master;
-    buf[2] = l->blackout ? 1 : 0;
-    memcpy(&buf[3], l->spots, PDMX_SPOTS * 4);
-    memcpy(&buf[3 + PDMX_SPOTS * 4], l->dims, PDMX_SPOTS);
-    return PDMX_STATE_BLOB_SIZE;
+    memset(q, 0, sizeof(*q));
+    q->n = p[0];
+    q->t_ms = (uint16_t)(p[1] | p[2] << 8);
+    q->fade = p[3];
+    if (q->t_ms < PDMX_SEQ_T_MIN_MS || q->t_ms > PDMX_SEQ_T_MAX_MS || q->fade > 100) {
+        return 0;
+    }
+    memcpy(q->c, &p[4], (size_t)q->n * 4);
+    return 4 + (size_t)q->n * 4;
+}
+
+/* version 2: ver, master, blackout, play, dims[4], cur[4], 4 sequences */
+size_t pdmx_state_pack(const pdmx_light_t *l, uint8_t *buf, size_t cap)
+{
+    if (cap < PDMX_STATE_BLOB_MAX) {
+        return 0;
+    }
+    uint8_t *p = buf;
+    *p++ = PDMX_STATE_BLOB_VERSION;
+    *p++ = l->master;
+    *p++ = l->blackout ? 1 : 0;
+    *p++ = l->play ? 1 : 0;
+    memcpy(p, l->dims, PDMX_SPOTS);
+    p += PDMX_SPOTS;
+    memcpy(p, l->cur, PDMX_SPOTS);
+    p += PDMX_SPOTS;
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        p += seq_pack(&l->spot[i], p);
+    }
+    return (size_t)(p - buf);
 }
 
 bool pdmx_state_unpack(const uint8_t *buf, size_t len, pdmx_light_t *l)
 {
-    if (len != PDMX_STATE_BLOB_SIZE || buf[0] != PDMX_STATE_BLOB_VERSION || buf[2] > 1) {
+    pdmx_light_t t;
+    memset(&t, 0, sizeof(t));              /* strobe always starts at 0 */
+    const size_t v1 = 3 + PDMX_SPOTS * 4 + PDMX_SPOTS;
+    if (len == v1 && buf[0] == 1 && buf[2] <= 1) {
+        /* version 1: one colour per spot */
+        t.master = buf[1];
+        t.blackout = buf[2] == 1;
+        t.play = true;
+        for (int i = 0; i < PDMX_SPOTS; i++) {
+            pdmx_seq_single(&t.spot[i], &buf[3 + i * 4]);
+        }
+        memcpy(t.dims, &buf[3 + PDMX_SPOTS * 4], PDMX_SPOTS);
+        *l = t;
+        return true;
+    }
+    const size_t head = 4 + 2 * PDMX_SPOTS;
+    if (len < head || buf[0] != 2 || buf[2] > 1 || buf[3] > 1) {
         return false;
     }
-    memset(l, 0, sizeof(*l));              /* strobe always starts at 0 */
-    l->master = buf[1];
-    l->blackout = buf[2] == 1;
-    memcpy(l->spots, &buf[3], PDMX_SPOTS * 4);
-    memcpy(l->dims, &buf[3 + PDMX_SPOTS * 4], PDMX_SPOTS);
+    t.master = buf[1];
+    t.blackout = buf[2] == 1;
+    t.play = buf[3] == 1;
+    memcpy(t.dims, &buf[4], PDMX_SPOTS);
+    memcpy(t.cur, &buf[4 + PDMX_SPOTS], PDMX_SPOTS);
+    size_t at = head;
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        size_t used = seq_unpack(&buf[at], len - at, &t.spot[i]);
+        if (!used) {
+            return false;
+        }
+        at += used;
+        if (t.cur[i] >= t.spot[i].n) {
+            t.cur[i] = 0;
+        }
+    }
+    if (at != len) {
+        return false;
+    }
+    *l = t;
     return true;
 }
 
+/* version 2: ver, order (4, little endian), master, dims[4], 4 sequences, name length, name */
 size_t pdmx_scene_pack(const pdmx_scene_t *s, uint8_t *buf, size_t cap)
 {
     size_t nlen = strnlen(s->name, PDMX_SCENE_NAME_BYTES + 1);
-    size_t size = 1 + 4 + 1 + PDMX_SPOTS * 4 + PDMX_SPOTS + 1 + nlen;
-    if (!s->used || nlen > PDMX_SCENE_NAME_BYTES || cap < size) {
+    if (!s->used || nlen > PDMX_SCENE_NAME_BYTES || cap < PDMX_SCENE_BLOB_MAX) {
         return 0;
     }
     uint8_t *p = buf;
     *p++ = PDMX_SCENE_BLOB_VERSION;
     for (int k = 0; k < 4; k++) {
-        *p++ = (uint8_t)(s->seq >> (8 * k));     /* little endian */
+        *p++ = (uint8_t)(s->seq >> (8 * k));
     }
     *p++ = s->master;
-    memcpy(p, s->spots, PDMX_SPOTS * 4);
-    p += PDMX_SPOTS * 4;
     memcpy(p, s->dims, PDMX_SPOTS);
     p += PDMX_SPOTS;
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        p += seq_pack(&s->spot[i], p);
+    }
     *p++ = (uint8_t)nlen;
     memcpy(p, s->name, nlen);
-    return size;
+    return (size_t)(p - buf) + nlen;
+}
+
+static bool scene_name_at(const uint8_t *buf, size_t len, size_t at, pdmx_scene_t *t)
+{
+    if (at >= len) {
+        return false;
+    }
+    size_t nlen = buf[at];
+    if (nlen > PDMX_SCENE_NAME_BYTES || len != at + 1 + nlen) {
+        return false;
+    }
+    memcpy(t->name, &buf[at + 1], nlen);
+    t->name[nlen] = '\0';
+    return pdmx_scene_name_valid(t->name);
 }
 
 bool pdmx_scene_unpack(const uint8_t *buf, size_t len, pdmx_scene_t *s)
 {
-    const size_t fixed = 1 + 4 + 1 + PDMX_SPOTS * 4 + PDMX_SPOTS + 1;
-    if (len < fixed || buf[0] != PDMX_SCENE_BLOB_VERSION) {
-        return false;
-    }
-    size_t nlen = buf[fixed - 1];
-    if (nlen > PDMX_SCENE_NAME_BYTES || len != fixed + nlen) {
+    if (len < 6) {
         return false;
     }
     pdmx_scene_t t;
@@ -623,11 +881,37 @@ bool pdmx_scene_unpack(const uint8_t *buf, size_t len, pdmx_scene_t *s)
         t.seq |= (uint32_t)buf[1 + k] << (8 * k);
     }
     t.master = buf[5];
-    memcpy(t.spots, &buf[6], PDMX_SPOTS * 4);
-    memcpy(t.dims, &buf[6 + PDMX_SPOTS * 4], PDMX_SPOTS);
-    memcpy(t.name, &buf[fixed], nlen);
-    t.name[nlen] = '\0';
-    if (!pdmx_scene_name_valid(t.name)) {
+    if (buf[0] == 1) {
+        /* version 1: master, 4 colours, dims, name */
+        const size_t fixed = 6 + PDMX_SPOTS * 4 + PDMX_SPOTS;
+        if (len < fixed + 1) {
+            return false;
+        }
+        for (int i = 0; i < PDMX_SPOTS; i++) {
+            pdmx_seq_single(&t.spot[i], &buf[6 + i * 4]);
+        }
+        memcpy(t.dims, &buf[6 + PDMX_SPOTS * 4], PDMX_SPOTS);
+        if (!scene_name_at(buf, len, fixed, &t)) {
+            return false;
+        }
+    } else if (buf[0] == 2) {
+        size_t at = 6;
+        if (len < at + PDMX_SPOTS) {
+            return false;
+        }
+        memcpy(t.dims, &buf[at], PDMX_SPOTS);
+        at += PDMX_SPOTS;
+        for (int i = 0; i < PDMX_SPOTS; i++) {
+            size_t used = seq_unpack(&buf[at], len - at, &t.spot[i]);
+            if (!used) {
+                return false;
+            }
+            at += used;
+        }
+        if (!scene_name_at(buf, len, at, &t)) {
+            return false;
+        }
+    } else {
         return false;
     }
     *s = t;
@@ -645,11 +929,47 @@ static cJSON *byte_array(const uint8_t *v, int n)
     return a;
 }
 
-static cJSON *spots_array(const uint8_t spots[PDMX_SPOTS][4])
+/* the selected colours, as [[r,g,b,w] x 4] */
+static cJSON *colours_array(const pdmx_light_t *l)
 {
     cJSON *a = cJSON_CreateArray();
     for (int i = 0; a && i < PDMX_SPOTS; i++) {
-        cJSON_AddItemToArray(a, byte_array(spots[i], 4));
+        cJSON_AddItemToArray(a, byte_array(pdmx_spot_colour(l, i), 4));
+    }
+    return a;
+}
+
+/* {"c":["rrggbbww",...],"t":ms,"f":%}: colours as text keep the scene list small */
+static cJSON *seq_object(const pdmx_seq_t *q)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON *c = o ? cJSON_AddArrayToObject(o, "c") : NULL;
+    for (int k = 0; c && k < q->n; k++) {
+        char hex[9];
+        snprintf(hex, sizeof(hex), "%02x%02x%02x%02x", q->c[k][0], q->c[k][1], q->c[k][2], q->c[k][3]);
+        cJSON_AddItemToArray(c, cJSON_CreateString(hex));
+    }
+    if (o) {
+        cJSON_AddNumberToObject(o, "t", q->t_ms);
+        cJSON_AddNumberToObject(o, "f", q->fade);
+    }
+    return o;
+}
+
+static cJSON *seq_array(const pdmx_seq_t spot[PDMX_SPOTS])
+{
+    cJSON *a = cJSON_CreateArray();
+    for (int i = 0; a && i < PDMX_SPOTS; i++) {
+        cJSON_AddItemToArray(a, seq_object(&spot[i]));
+    }
+    return a;
+}
+
+static cJSON *u32_array(const uint32_t *v, int n)
+{
+    cJSON *a = cJSON_CreateArray();
+    for (int i = 0; a && i < n; i++) {
+        cJSON_AddItemToArray(a, cJSON_CreateNumber(v[i]));
     }
     return a;
 }
@@ -661,7 +981,7 @@ static char *print_and_free(cJSON *root)
     return s;
 }
 
-char *pdmx_json_state(const pdmx_light_t *l, const uint8_t dmx[PDMX_FIXTURE_CHANNELS])
+char *pdmx_json_state(const pdmx_light_t *l, const uint8_t dmx[PDMX_FIXTURE_CHANNELS], const uint32_t pos_ms[PDMX_SPOTS])
 {
     cJSON *root = cJSON_CreateObject();
     if (!root) {
@@ -671,8 +991,14 @@ char *pdmx_json_state(const pdmx_light_t *l, const uint8_t dmx[PDMX_FIXTURE_CHAN
     cJSON_AddNumberToObject(root, "master", l->master);
     cJSON_AddBoolToObject(root, "blackout", l->blackout);
     cJSON_AddNumberToObject(root, "strobe", l->strobe);
-    cJSON_AddItemToObject(root, "spots", spots_array(l->spots));
+    cJSON_AddItemToObject(root, "spots", colours_array(l));
     cJSON_AddItemToObject(root, "dims", byte_array(l->dims, PDMX_SPOTS));
+    cJSON_AddItemToObject(root, "seq", seq_array(l->spot));
+    cJSON_AddItemToObject(root, "cur", byte_array(l->cur, PDMX_SPOTS));
+    cJSON_AddBoolToObject(root, "play", l->play);
+    if (pos_ms) {
+        cJSON_AddItemToObject(root, "pos", u32_array(pos_ms, PDMX_SPOTS));
+    }
     if (dmx) {
         cJSON_AddItemToObject(root, "dmx", byte_array(dmx, PDMX_FIXTURE_CHANNELS));
     }
@@ -681,25 +1007,49 @@ char *pdmx_json_state(const pdmx_light_t *l, const uint8_t dmx[PDMX_FIXTURE_CHAN
 
 char *pdmx_json_scenes(const pdmx_scenes_t *sc)
 {
-    cJSON *root = cJSON_CreateObject();
-    if (!root) {
+    /* one small cJSON tree per scene, printed and freed at once: the whole list as one tree
+     * would need far more memory than the text */
+    static const char head[] = "{\"type\":\"state\",\"scenes\":[";
+    size_t cap = 1024, len = strlen(head);
+    char *out = malloc(cap);
+    if (!out) {
         return NULL;
     }
-    cJSON_AddStringToObject(root, "type", "state");
-    cJSON *list = cJSON_AddArrayToObject(root, "scenes");
-
+    memcpy(out, head, len);
     int order[PDMX_MAX_SCENES];
     int n = pdmx_scene_order(sc, order);
     for (int k = 0; k < n; k++) {
         const pdmx_scene_t *s = &sc->slot[order[k]];
         cJSON *o = cJSON_CreateObject();
-        cJSON_AddStringToObject(o, "name", s->name);
-        cJSON_AddNumberToObject(o, "master", s->master);
-        cJSON_AddItemToObject(o, "spots", spots_array(s->spots));
-        cJSON_AddItemToObject(o, "dims", byte_array(s->dims, PDMX_SPOTS));
-        cJSON_AddItemToArray(list, o);
+        bool ok = o && cJSON_AddStringToObject(o, "name", s->name) && cJSON_AddNumberToObject(o, "master", s->master)
+                  && cJSON_AddItemToObject(o, "dims", byte_array(s->dims, PDMX_SPOTS))
+                  && cJSON_AddItemToObject(o, "seq", seq_array(s->spot));
+        char *one = ok ? cJSON_PrintUnformatted(o) : NULL;   /* a scene missing a part counts as failure */
+        cJSON_Delete(o);
+        size_t add = one ? strlen(one) : 0;
+        /* room for a comma, the scene, the closing "]}" and the final NUL */
+        if (!one || len + 1 + add + 3 > cap) {
+            size_t want = len + 1 + add + 3 + 1024;
+            char *bigger = one ? realloc(out, want) : NULL;
+            if (!bigger) {
+                free(one);
+                free(out);
+                return NULL;                    /* never a silently shortened list */
+            }
+            out = bigger;
+            cap = want;
+        }
+        if (k) {
+            out[len++] = ',';
+        }
+        memcpy(&out[len], one, add);
+        len += add;
+        free(one);
     }
-    return print_and_free(root);
+    out[len++] = ']';
+    out[len++] = '}';
+    out[len] = '\0';
+    return out;
 }
 
 char *pdmx_json_info(const pdmx_info_t *in)
@@ -728,6 +1078,13 @@ char *pdmx_json_info(const pdmx_info_t *in)
     cJSON_AddStringToObject(o, "frame", in->cfg.frame == PDMX_FRAME_FULL ? "full" : "short");
     cJSON_AddNumberToObject(o, "interval", in->cfg.interval_ms);
     cJSON_AddItemToObject(o, "white", byte_array(in->cfg.white, 3));
+    if (in->pos_ms) {
+        cJSON_AddItemToObject(o, "pos", u32_array(in->pos_ms, PDMX_SPOTS));
+    }
+    if (in->heap_free) {
+        cJSON_AddNumberToObject(o, "heap", in->heap_free);
+        cJSON_AddNumberToObject(o, "heap_min", in->heap_min);
+    }
     return print_and_free(root);
 }
 

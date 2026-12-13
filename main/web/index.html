@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Pocket DMX</title>
-<meta name="claude:search" content="Smartphone control page for a four-spot RGBW LED light bar driven over DMX. Pick a spot on the drawn light bar, mix red, green, blue and white with sliders or colour swatches, set master brightness, strobe and blackout, and save scenes. Dark stage-style mobile web app, similar to a pocket lighting desk or DMX remote.">
+<meta name="claude:search" content="Smartphone control page for a four-spot RGBW LED light bar driven over DMX. Pick a spot on the drawn light bar, mix red, green, blue and white with sliders or colour swatches, let each spot run its own sequence of colours with its own speed and fading, set master brightness, strobe and blackout, and save scenes. Dark stage-style mobile web app, similar to a pocket lighting desk or DMX remote.">
 <meta name="theme-color" content="#111214">
 <style>
 :root{color-scheme:dark;--bg:#111214;--panel:#1b1c21;--line:#2c2e35;--ink:#f3f2ee;--mute:#9c9ea8;--hot:#ff4a1c;--acc:#ffb347;--r:14px}
@@ -37,7 +37,27 @@ button.pot,button.pot[aria-pressed=true]{position:relative;aspect-ratio:1;border
 .pot span{position:absolute;bottom:-21px;font-size:13px;color:var(--mute)}
 button.pot.sel{box-shadow:inset 0 0 0 5px #0c0c0e,inset 0 0 0 7px #3a3c44,0 0 0 3px var(--ink)}
 .pot.sel span{color:var(--ink);font-weight:650}
-#selrow{display:flex;gap:8px;justify-content:center;margin-top:10px}
+#selrow{display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap}
+#bar.anim .pot b{transition:none}
+#play{width:56px;padding:0;display:grid;place-items:center}
+#play svg{width:32px;height:32px}
+/* a scene with at least one colour sequence gets a small film symbol */
+.scene .film{width:18px;height:18px;color:var(--mute);vertical-align:-2px;margin-right:4px}
+/* colour sequence of a spot: a row of colour dots and "+" */
+#dots{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:2px 0 12px}
+.dot,#seqadd{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;flex:none}
+.dot{position:relative;border:2px solid #0c0c0e;background:var(--c);box-shadow:0 0 0 2px var(--line);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.dot[aria-pressed=true]{background:var(--c);box-shadow:0 0 0 3px var(--ink)}
+.dot.drag{z-index:2;box-shadow:0 0 0 3px var(--ink),0 10px 24px #000c;animation:lift .3s ease-out}
+.dot.shift{transition:transform .15s}
+.dot.gone{opacity:.45}
+#seqadd{border-style:dashed;font-size:24px;line-height:1;color:var(--mute);display:grid;place-items:center}
+#seqadd svg{display:none}
+#seqadd.full{opacity:.35}
+#seqadd.bin{border-color:#a8402a;background:#2a1510;color:#ffb39d;opacity:1}
+#seqadd.bin span{display:none}#seqadd.bin svg{display:block}
+#seqadd.over{background:var(--hot);border-color:var(--hot);color:#111}
+#seqopt{margin-bottom:6px}
 #flag{position:absolute;bottom:22px;right:16px;font-size:13px;font-weight:650;color:var(--hot)}
 
 /* sliders */
@@ -122,7 +142,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1p
 #toast.on{display:block}
 body.off #stage,body.off main section{opacity:.5}
 /* blackout: everything but the blackout button is greyed out and cannot be used */
-body.bo header,body.bo #bar,body.bo #all,body.bo main section,body.bo #undo{opacity:.3;pointer-events:none}
+body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body.bo #undo{opacity:.3;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -138,11 +158,16 @@ body.bo header,body.bo #bar,body.bo #all,body.bo main section,body.bo #undo{opac
 <div id="stage">
   <div id="flag"></div>
   <div id="bar"></div>
-  <div id="selrow"><button id="all" aria-pressed="false">Alle Spots gleich</button><button id="blackout" aria-pressed="false">Blackout</button></div>
+  <div id="selrow"><button id="all" aria-pressed="false">Alle Spots gleich</button><button id="play" hidden></button><button id="blackout" aria-pressed="false">Blackout</button></div>
 </div>
 
 <section>
   <h2 id="edtitle">Spot 1</h2>
+  <div id="dots"></div>
+  <div id="seqopt" hidden>
+    <div class="row"><label for="seqt">Zeit pro Farbe</label><input type="range" id="seqt" min="0" max="100"><output id="seqtv"></output></div>
+    <div class="row"><label for="seqf">Überblenden</label><input type="range" id="seqf" min="0" max="100"><output id="seqfv"></output></div>
+  </div>
   <div class="row"><label for="dim">Helligkeit</label><input type="range" id="dim" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="dimv"></output></div>
   <div class="tabs" id="tabs">
     <button data-t="kreis">Kreis</button><button data-t="flaeche">Fläche</button><button data-t="leisten">Leisten</button><button data-t="weiss">Weiß</button><button data-t="felder">Felder</button><button data-t="regler">RGBW</button>
@@ -239,6 +264,9 @@ const S = {
   master: 230, blackout: false, strobe: 0,
   spots: [[255,96,0,0],[255,0,60,40],[0,90,255,0],[255,140,40,120]],
   dims: [255,255,200,255],   // per-spot brightness, applied by the firmware
+  // colour sequence per spot: c = colours, t = ms per colour, f = share of that time used for fading (%)
+  seq: [], show: [0,0,0,0],  // show: which colour of each sequence is selected (edited, and shown while stopped)
+  play: true, start: [0,0,0,0],   // start: when each spot's sequence started (performance.now ms)
   scenes: [],
   info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:100, ssid:'Heimnetz', addr:1, mode:'sta', frame:'short', interval:10, white:[255,255,255]}
 };
@@ -263,6 +291,42 @@ const mix = ([r,g,b,w], k = 1) => {
 // 0..255 as percent; never shows 0 % while some light is still on
 const pct = v => (v > 0 ? Math.max(1, Math.round(v / 2.55)) : 0) + '%';
 const lvl = () => S.blackout ? 0 : S.master / 255;
+// ---------- colour sequences ----------
+const SEQ_MAX = 8;                                // colours per spot (the node's limit)
+const seqCopy = q => ({c: q.c.map(x => x.slice()), t: q.t, f: q.f});
+const seqOf = c => ({c: [c.slice()], t: 2000, f: 50});
+// the node sends colours as "rrggbbww" text
+const hexOf = c => c.map(v => v.toString(16).padStart(2, '0')).join('');
+const rgbwOf = h => typeof h === 'string' ? [0, 2, 4, 6].map(k => parseInt(h.slice(k, k + 2), 16)) : h.slice();
+const seqIn = q => ({c: q.c.map(rgbwOf), t: q.t, f: q.f});
+const seqOut = q => ({c: q.c.map(hexOf), t: q.t, f: q.f});
+S.seq = S.spots.map(seqOf);
+const hasSeq = () => S.seq.some(q => q.c.length > 1);
+// S.spots[i] is always the selected colour of spot i; whatever changed it, the sequence follows
+function syncSeq() { S.seq.forEach((q, i) => { if (S.show[i] >= q.c.length) S.show[i] = q.c.length - 1; q.c[S.show[i]] = S.spots[i].slice(); }); }
+function selectColour(i, k) { S.show[i] = k; S.spots[i] = S.seq[i].c[k].slice(); }
+// Colour of a sequence `ms` after its start: each colour has t ms; the first f % of them fade over
+// from the colour before, the rest holds the colour (same as the node).
+function seqColour(q, ms) {
+  const n = q.c.length; if (n < 2) return q.c[0];
+  const pos = (Math.max(0, ms) / q.t) % n, k = Math.floor(pos), u = pos - k, p = q.f / 100;
+  if (u >= p) return q.c[k];
+  const a = q.c[(k + n - 1) % n], b = q.c[k], x = u / p;
+  return a.map((v, j) => v + (b[j] - v) * x);
+}
+const SEQ_T_MIN = 200, SEQ_T_MAX = 60000;         // ms per colour; the slider is logarithmic
+const seqT = x => +(SEQ_T_MIN * Math.pow(SEQ_T_MAX / SEQ_T_MIN, x / 100)).toPrecision(2);
+const seqX = t => Math.round(100 * Math.log(t / SEQ_T_MIN) / Math.log(SEQ_T_MAX / SEQ_T_MIN));
+const seqTText = t => t >= 60000 ? '1 min' : (t < 10000 ? (t / 1000).toFixed(1).replace('.', ',') : Math.round(t / 1000)) + ' s';
+// clock of the preview: every spot has its own start (a new time keeps the running colour's progress)
+const seqNow = i => performance.now() - S.start[i];
+// a start shows the first colour at full strength: the clock begins just behind its fade-in (as the node)
+function seqRestart() { const now = performance.now(); S.start = S.seq.map(q => now - q.t * q.f / 100); }
+function seqKeepPhase(i, t0, t1) {                // same rule as the node
+  const n = S.seq[i].c.length, now = performance.now();
+  const milli = Math.max(0, Math.floor((now - S.start[i]) * 1000 / t0)) % (n * 1000);
+  S.start[i] = now - milli * t1 / 1000;
+}
 
 // ---------- rendering ----------
 // on-screen look of one spot: k is the share of light the lamp emits (0..1). Screens are
@@ -277,7 +341,12 @@ function spotLook(s, k, glow) {
 function setHTML(el, html) { if (el._html !== html) { el.innerHTML = html; el._html = html; } }
 function renderBar() {
   // "Alle Spots gleich" only holds while the spots are equal (a loaded scene may differ)
-  if (sel === 'all' && !S.spots.every((x, i) => S.dims[i] === S.dims[0] && x.every((v, j) => v === S.spots[0][j]))) sel = 0;
+  syncSeq();
+  if (sel === 'all' && !S.seq.every((q, i) => S.dims[i] === S.dims[0] && JSON.stringify(q) === JSON.stringify(S.seq[0]))) sel = 0;
+  $('play').hidden = !hasSeq();
+  setHTML($('play'), S.play ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>');
+  $('play').setAttribute('aria-label', S.play ? 'Farbwechsel anhalten' : 'Farbwechsel abspielen');
   setHTML($('bar'), S.spots.map((s, i) => {
     const isSel = sel === 'all' || sel === i;
     return `<button class="pot${isSel ? ' sel' : ''}" data-i="${i}" aria-label="Spot ${i+1}" aria-pressed="${isSel}" style="${spotLook(s, lvl() * S.dims[i] / 255, kd => 10 + 26 * kd)}"><b></b><span>${i+1}</span></button>`;
@@ -287,10 +356,13 @@ function renderBar() {
   markScene();
 }
 // Scenes store master, colours and spot brightness; blackout and strobe are not part of a scene.
-const sameScene = sc => sc.master === S.master && JSON.stringify(sc.spots) === JSON.stringify(S.spots)
+const sceneSeq = sc => sc.seq ? sc.seq.map(seqIn) : (sc.spots || [[0,0,0,0],[0,0,0,0],[0,0,0,0],[0,0,0,0]]).map(seqOf);
+// what "save with values" sends to undo an overwrite or a delete
+const sceneWire = v => ({master: v.master, dims: v.dims.slice(), seq: v.seq.map(seqOut)});
+const sameScene = sc => sc.master === S.master && JSON.stringify(sceneSeq(sc)) === JSON.stringify(S.seq)
   && JSON.stringify(sc.dims || [255,255,255,255]) === JSON.stringify(S.dims);
 const sceneBy = n => S.scenes.find(s => s.name === n);
-const sceneVals = s => ({master: s.master, spots: s.spots.map(x => x.slice()), dims: (s.dims || [255,255,255,255]).slice()});
+const sceneVals = s => { const seq = sceneSeq(s).map(seqCopy); return {master: s.master, spots: seq.map(q => q.c[0].slice()), dims: (s.dims || [255,255,255,255]).slice(), seq}; };
 // curScene: the scene loaded or saved last (only this phone knows it)
 let curScene = null, undo = null, undoT, dragS = null, noClick = false;
 try { curScene = localStorage.getItem('pdmx-scene'); } catch (_) {}
@@ -339,6 +411,16 @@ function renderEditor() {
   setRange($('dim'), d); $('dimv').textContent = pct(d);
   if (!picking) syncHS(c);
   renderPickers(c);
+  renderSeq();
+}
+function renderSeq() {
+  if (dragS && dragS.kind === DOTS) { dragS.stale = true; return; }
+  const i = sel === 'all' ? 0 : sel, q = S.seq[i];
+  setHTML($('dots'), q.c.map((c, k) => `<button class="dot" data-k="${k}" aria-label="Farbe ${k + 1}" aria-pressed="${k === S.show[i]}" style="--c:${mix(c)}"></button>`).join('')
+    + `<button id="seqadd" aria-label="Farbe hinzufügen"${q.c.length >= SEQ_MAX ? ' aria-disabled="true" class="full"' : ''}><span>+</span>${BIN_SVG}</button>`);
+  $('seqopt').hidden = q.c.length < 2;
+  setRange($('seqt'), seqX(q.t)); $('seqtv').textContent = seqTText(q.t);
+  setRange($('seqf'), q.f); $('seqfv').textContent = q.f + '%';
 }
 function renderTop() {
   setRange($('master'), S.master); $('masterv').textContent = pct(S.master);
@@ -349,11 +431,17 @@ function renderTop() {
   document.querySelectorAll('header, #bar, #all, main section, #undo').forEach(el => { el.inert = !!S.blackout; });
 }
 function renderScenes() {
-  if (dragS) { dragS.stale = true; return; }     // never replace a tile under the finger
+  if (dragS && dragS.kind === TILES) { dragS.stale = true; return; }     // never replace a tile under the finger
   setHTML($('scenes'), S.scenes.length ? S.scenes.map((s, i) => {
     const dims = s.dims || [255,255,255,255];
-    const lamp = s.spots.map((sp, j) => `<i style="${spotLook(sp, s.master / 255 * dims[j] / 255, kd => 2 + 7 * kd)}"></i>`).join('');
-    return `<button class="scene" data-i="${i}"><span class="ml" aria-hidden="true">${lamp}</span><span class="nm">${esc(s.name)}</span></button>`;
+    const lamp = sceneSeq(s).map((q, j) => {
+      const k = s.master / 255 * dims[j] / 255, look = spotLook(q.c[0], k, kd => 2 + 7 * kd), n = q.c.length;
+      if (n < 2) return `<i style="${look}"></i>`;
+      const seg = q.c.map((c, x) => `${k > 0 ? mix(c, Math.pow(k, 1 / 2.2)) : '#060607'} ${x / n * 100}% ${(x + 1) / n * 100}%`).join(',');
+      return `<i style="${look};background:conic-gradient(${seg})"></i>`;
+    }).join('');
+    const film = sceneSeq(s).some(q => q.c.length > 1) ? FILM_SVG : '';
+    return `<button class="scene" data-i="${i}"${film ? ' aria-description="mit Farbwechsel"' : ''}><span class="ml" aria-hidden="true">${lamp}</span><span class="nm">${film}${esc(s.name)}</span></button>`;
   }).join('') : '<p class="note">Noch keine Szenen gespeichert.</p>');
   markScene();
 }
@@ -485,8 +573,10 @@ function mark(m) {
   if ('master' in m) touch('master');
   if ('strobe' in m) touch('strobe');
   const idx = m.spot === 'all' ? [0,1,2,3] : [m.spot];
-  if (m.rgbw) idx.forEach(i => touch('c' + i));
+  if (m.rgbw) idx.forEach(i => { touch('c' + i); touch('s' + i); });
   if ('dim' in m) idx.forEach(i => touch('d' + i));
+  if (m.seq || 'cur' in m) idx.forEach(i => { touch('s' + i); touch('c' + i); });
+  if ('play' in m) touch('play');
 }
 function send(msg, key) {
   mark(msg);
@@ -513,6 +603,16 @@ function opSent() {
   clearTimeout(heldT);                          // safety net if an answer never comes
   heldT = setTimeout(() => { pendingOps = 0; if (heldScenes) apply({type: 'state', scenes: heldScenes}); }, 3000);
 }
+// The node sends the position of every sequence; follow it when the preview drifted away.
+function seqFollow(pos) {
+  const now = performance.now();
+  pos.forEach((p, i) => {
+    const q = S.seq[i], cycle = q.c.length * q.t;
+    if (q.c.length < 2 || fresh('s' + i)) return;
+    const mine = ((now - S.start[i]) % cycle + cycle) % cycle, d = Math.abs(mine - p);
+    if (Math.min(d, cycle - d) > 120) S.start[i] = now - p;
+  });
+}
 function apply(m) {          // server -> client
   if (m.type === 'state' && m.scenes) {
     if (pendingOps > 0 && --pendingOps > 0) { heldScenes = m.scenes; delete m.scenes; }
@@ -523,8 +623,17 @@ function apply(m) {          // server -> client
     if ('strobe' in m && fresh('strobe')) m.strobe = S.strobe;
     if (m.spots) m.spots = m.spots.map((s, i) => fresh('c' + i) ? S.spots[i] : s);
     if (m.dims) m.dims = m.dims.map((d, i) => fresh('d' + i) ? S.dims[i] : d);
+    if (m.seq) {
+      const seq = m.seq.map((q, i) => fresh('s' + i) ? S.seq[i] : seqIn(q));
+      const cur = (m.cur || S.show).map((k, i) => fresh('s' + i) ? S.show[i] : k);
+      delete m.seq; delete m.cur;
+      S.seq = seq; S.show = cur;
+    }
+    if ('play' in m && fresh('play')) m.play = S.play;
+    if (m.pos) { const pos = m.pos; delete m.pos; seqFollow(pos); }
     Object.assign(S, m);
   }
+  if (m.type === 'info' && m.info.pos) { seqFollow(m.info.pos); delete m.info.pos; }
   if (m.type === 'info') {
     Object.assign(S.info, m.info);
     if (m.info.mode === 'ap' && !autoOpened) {   // setup WLAN: start with choosing the home network
@@ -541,11 +650,12 @@ function simScene(m) {
   const moveTo = to => { const k = S.scenes.findIndex(s => s.name === m.name), [it] = S.scenes.splice(k, 1); S.scenes.splice(Math.max(0, Math.min(S.scenes.length, to)), 0, it); };
   if (m.op === 'save') {
     if (i < 0 && S.scenes.length >= 16) { toast('Höchstens 16 Szenen. Bitte erst eine löschen.'); return false; }
-    const s = {name: m.name, ...sceneVals('master' in m ? m : S)};   // explicit values, or the current light
+    const v = sceneVals('master' in m ? m : S);   // explicit values, or the current light
+    const s = {name: m.name, master: v.master, dims: v.dims, seq: v.seq.map(seqOut)};
     if (i < 0) S.scenes.push(s); else S.scenes[i] = s;
     if ('to' in m) moveTo(m.to);
   }
-  if (m.op === 'load' && i >= 0) { Object.assign(S, sceneVals(S.scenes[i])); S.blackout = false; }
+  if (m.op === 'load' && i >= 0) { Object.assign(S, sceneVals(S.scenes[i])); S.show = [0,0,0,0]; S.play = true; seqRestart(); S.blackout = false; }
   if (m.op === 'delete' && i >= 0) S.scenes.splice(i, 1);
   if (m.op === 'move' && i >= 0) moveTo(m.to);
   return true;
@@ -563,6 +673,11 @@ function simulate(m) {       // what the firmware does with a client message
     if ('blackout' in m) S.blackout = m.blackout;
     if ('strobe' in m) S.strobe = m.strobe;
     if (m.rgbw) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.spots[i] = m.rgbw.slice());
+    const ids = m.spot === 'all' ? [0,1,2,3] : [m.spot];
+    if (m.seq) ids.forEach(i => { const t0 = S.seq[i].t; S.seq[i] = seqIn(m.seq); if (S.seq[i].t !== t0) seqKeepPhase(i, t0, S.seq[i].t); });
+    if ('cur' in m) ids.forEach(i => { S.show[i] = m.cur; });
+    if (m.seq || 'cur' in m) ids.forEach(i => { S.show[i] = Math.min(S.show[i], S.seq[i].c.length - 1); S.spots[i] = S.seq[i].c[S.show[i]].slice(); });
+    if ('play' in m) { if (m.play && !S.play) seqRestart(); S.play = m.play; }
     if ('dim' in m) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.dims[i] = m.dim);
   } else if (m.type === 'scene') {
     simScene(m);
@@ -588,8 +703,14 @@ function startDemo() {
   S.scenes = [
     {name: 'Warmweiß', master: 200, spots: Array(4).fill([255,110,10,220])},
     {name: 'Sonnenuntergang', master: 230, spots: [[255,40,0,0],[255,80,0,0],[255,0,40,0],[160,0,90,0]]},
-    {name: 'Party', master: 255, spots: [[255,0,120,0],[0,200,255,0],[120,0,255,0],[0,255,60,0]]}]
-    .map(s => ({...s, dims: [255,255,255,255]}));
+    {name: 'Party', master: 255, spots: [[255,0,120,0],[0,200,255,0],[120,0,255,0],[0,255,60,0]],
+     seq: [{c: [[255,0,0,0],[0,255,0,0],[0,0,255,0]], t: 400, f: 0}, {c: [[0,200,255,0],[255,0,160,0]], t: 1500, f: 50},
+           {c: [[120,0,255,0],[255,120,0,0]], t: 4000, f: 100}, {c: [[0,255,60,0]], t: 2000, f: 50}]}]
+    .map(s => ({name: s.name, master: s.master, dims: [255,255,255,255], seq: (s.seq || s.spots.map(seqOf)).map(seqOut)}));
+  // the example from the request: one spot fast with hard changes, one fading very slowly
+  S.seq = [{c: [[255,0,0,0],[255,160,0,0],[255,0,160,0]], t: 400, f: 0}, seqOf(S.spots[1]),
+           {c: [[0,90,255,0],[0,255,140,0]], t: 6000, f: 100}, {c: [[255,140,40,120],[255,40,0,0],[160,0,200,0]], t: 1500, f: 50}];
+  S.seq.forEach((q, i) => { S.spots[i] = q.c[0].slice(); });
   renderAll();
   // drift the simulated sensor values a little
   setInterval(() => { S.info.uptime += 5; S.info.temp = 42 + Math.random() * 3; S.info.rssi = -55 - Math.round(Math.random() * 6); renderInfo(); }, 5000);
@@ -631,8 +752,8 @@ $('all').onclick = () => {
   else {
     sel = 'all';
     const rgbw = S.spots[0].slice(), dim = S.dims[0];
-    [0, 1, 2, 3].forEach(i => { S.spots[i] = rgbw.slice(); S.dims[i] = dim; });
-    send({type:'set', spot: 'all', rgbw, dim});
+    [0, 1, 2, 3].forEach(i => { S.spots[i] = rgbw.slice(); S.dims[i] = dim; S.seq[i] = seqCopy(S.seq[0]); S.show[i] = S.show[0]; });
+    send({type:'set', spot: 'all', rgbw, dim}); seqSend();
   }
   renderBar(); renderEditor();
 };
@@ -654,6 +775,51 @@ $('chans').addEventListener('input', e => {
 $('sw').innerHTML = SWATCH.map(([n, c], i) => `<button data-i="${i}" aria-label="${n}" title="${n}" style="--c:${mix(c)}"></button>`).join('');
 $('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setColor(SWATCH[b.dataset.i][1]); renderEditor(); });
 
+// sequence editing (demo: kept in the page; the firmware will get its own message for it)
+const seqIds = () => sel === 'all' ? [0, 1, 2, 3] : [sel];
+// the whole sequence of the edited spot(s), with the selected colour; throttled like a slider
+function seqSend() {
+  const i = sel === 'all' ? 0 : sel;
+  send({type:'set', spot: sel, seq: seqOut(S.seq[i]), cur: S.show[i]}, 'seq' + sel);
+}
+$('dots').addEventListener('click', e => {
+  if (noClick) return void (noClick = false);
+  const dot = e.target.closest('.dot');
+  if (dot) { seqIds().forEach(i => selectColour(i, +dot.dataset.k)); send({type:'set', spot: sel, cur: +dot.dataset.k}); }
+  else if (e.target.closest('#seqadd')) {         // a new colour after the selected one, as a copy of it
+    if (S.seq[sel === 'all' ? 0 : sel].c.length >= SEQ_MAX) return;
+    seqIds().forEach(i => { const q = S.seq[i]; if (q.c.length >= SEQ_MAX) return; const k = S.show[i] + 1; q.c.splice(k, 0, q.c[S.show[i]].slice()); S.show[i] = k; });
+    seqSend();
+  } else return;
+  renderBar(); renderEditor();
+});
+$('seqt').oninput = e => {
+  const t = seqT(+e.target.value);
+  seqIds().forEach(i => { const t0 = S.seq[i].t; S.seq[i].t = t; if (t0 !== t) seqKeepPhase(i, t0, t); });
+  $('seqtv').textContent = seqTText(t); seqSend();
+};
+$('seqf').oninput = e => { const f = +e.target.value; seqIds().forEach(i => S.seq[i].f = f); $('seqfv').textContent = f + '%'; seqSend(); };
+$('play').onclick = () => {
+  const play = !S.play;
+  if (!demo) { if (play) seqRestart(); S.play = play; renderBar(); }
+  send({type:'set', play});
+};
+
+// the lamp preview runs the sequences; only the colour of the existing spot elements changes,
+// so a tap on a spot is never lost to a re-render
+function animate(now) {
+  const run = S.play && hasSeq() && !S.blackout;
+  $('bar').classList.toggle('anim', run);
+  document.querySelectorAll('#bar .pot').forEach((p, i) => {
+    const q = S.seq[i]; if (!q) return;
+    const c = run ? seqColour(q, now - S.start[i]) : q.c[S.show[i]];
+    const look = spotLook(c, lvl() * S.dims[i] / 255, kd => 10 + 26 * kd);
+    if (p._look !== look) { p._look = look; look.split(';').forEach(d => { const [k, v] = d.split(':'); p.style.setProperty(k, v); }); }
+  });
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
 $('scenes').addEventListener('click', e => {
   const b = e.target.closest('.scene'); if (!b) return;
   const name = S.scenes[b.dataset.i].name;
@@ -666,15 +832,47 @@ $('scenes').addEventListener('dragstart', e => e.preventDefault());
 // the tile for a moment (a quick swipe scrolls the page). The dragged tile follows the pointer and
 // the others make room. While dragging, a bin covers the buttons: dropping the tile there deletes it.
 const HOLD_MS = 350;
+const FILM_SVG = '<svg class="film" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 7.2 2.4 6.6 3.2 6.1 4.1 5.6 5.0 5.3 5.9 5.1 6.8 5.0 7.6 5.1 8.5 5.3 9.4 5.6 10.2 6.1 11.1 6.6 12.0 7.2 12.9 7.8 13.8 8.3 14.6 8.8 15.5 9.1 16.4 9.3 17.2 9.4 18.1 9.3 19.0 9.1 19.9 8.8 20.8 8.3 21.6 7.8 22.5 7.2 L22.5 16.8 21.6 17.4 20.8 17.9 19.9 18.4 19.0 18.7 18.1 18.9 17.2 19.0 16.4 18.9 15.5 18.7 14.6 18.4 13.8 17.9 12.9 17.4 12.0 16.8 11.1 16.2 10.2 15.7 9.4 15.2 8.5 14.9 7.6 14.7 6.8 14.6 5.9 14.7 5.0 14.9 4.1 15.2 3.2 15.7 2.4 16.2 1.5 16.8Z"/><rect x="3.6" y="6.8" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="3.6" y="12.0" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="7.6" y="6.6" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="7.6" y="11.8" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="11.6" y="8.8" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="11.6" y="14.0" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="15.6" y="10.6" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="15.6" y="15.8" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="19.6" y="9.7" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/><rect x="19.6" y="14.9" width="1.8" height="1.8" rx=".3" fill="currentColor" stroke="none"/></svg>';
+const BIN_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 // A short tick when a tile is lifted. Only Android has vibration for web pages; on the iPhone no
 // browser offers it (tried a hidden switch control, no effect), there the tile pops visibly instead.
 function haptic() { try { if (navigator.vibrate) navigator.vibrate(10); } catch (_) {} }
+// What is dragged: scene tiles (bin over the scene buttons) or the colours of a sequence (the "+"
+// turns into a bin). Each kind says where its bin is and what dropping means.
+const TILES = {
+  bin: () => $('sctrash'),
+  show(on) { $('sctrash').hidden = !on; },
+  end(d, del, to) {
+    if (del) return deleteScene(d.name), true;
+    if (to !== d.from) { setUndo(null); return sceneOp({type:'scene', op:'move', name: d.name, to}); }
+  },
+  redraw: () => renderScenes(),
+};
+const DOTS = {
+  bin: () => $('seqadd'),                      // the "+" field; with 8 colours it is greyed but still the bin
+  show(on) { const b = $('seqadd'); if (b) b.classList.toggle('bin', on); },
+  end(d, del, to) {
+    const ids = sel === 'all' ? [0, 1, 2, 3] : [sel];
+    ids.forEach(i => {
+      const q = S.seq[i], [c] = q.c.splice(d.from, 1), k = S.show[i];
+      if (!del) q.c.splice(to, 0, c);
+      if (del && !q.c.length) q.c.push(c);         // the last colour stays
+      // keep the selected colour selected: it moves with the drag, or shifts when one before it moves
+      S.show[i] = k === d.from ? (del ? Math.min(d.from, q.c.length - 1) : to)
+        : k - (d.from < k ? 1 : 0) + (!del && to <= k - (d.from < k ? 1 : 0) ? 1 : 0);
+      S.spots[i] = q.c[S.show[i]].slice();
+    });
+    seqSend(); renderBar(); renderEditor();
+    return true;
+  },
+  redraw: () => renderSeq(),
+};
 function dragStart(d) {
   d.on = true; clearTimeout(d.hold);
   d.el.classList.add('drag');
   d.tiles.forEach(t => t !== d.el && t.classList.add('shift'));
-  $('sctrash').hidden = false;
-  const r = $('sctrash').getBoundingClientRect();
+  d.kind.show(true);
+  const r = d.kind.bin().getBoundingClientRect();
   d.bin = {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height};
   d.liftY = d.cy;
   d.timer = setInterval(dragScroll, 30);
@@ -690,8 +888,9 @@ function dragMove(e) {
     if (d.touch) return dragEnd({pointerId: d.id, type: 'pointercancel'});   // moved before the hold time: a scroll
     dragStart(d);
   }
-  d.del = d.px >= d.bin.x && d.px <= d.bin.x + d.bin.w && d.py >= d.bin.y - 8 && d.py <= d.bin.y + d.bin.h + 8;
-  $('sctrash').classList.toggle('over', d.del);
+  d.del = d.tiles.length > 1 || d.kind === TILES
+    ? d.px >= d.bin.x - 8 && d.px <= d.bin.x + d.bin.w + 8 && d.py >= d.bin.y - 8 && d.py <= d.bin.y + d.bin.h + 8 : false;
+  d.kind.bin().classList.toggle('over', d.del);
   d.el.classList.toggle('gone', d.del);
   d.el.style.transform = `translate(${dx}px,${dy}px) scale(${d.del ? .8 : 1.05})`;
   const r0 = d.rects[d.from], cx = r0.x + r0.w / 2 + dx, cy = r0.y + r0.h / 2 + dy;
@@ -716,25 +915,30 @@ function dragScroll() {                           // scroll the page while the t
 function dragEnd(e) {
   const d = dragS; if (!d || e.pointerId !== d.id) return;
   dragS = null; clearInterval(d.timer); clearTimeout(d.hold);
-  if (!d.on) { if (d.stale) renderScenes(); return; }   // a tap: the click loads the scene
-  $('sctrash').hidden = true; $('sctrash').classList.remove('over');
+  if (!d.on) { if (d.stale) d.kind.redraw(); return; }   // a tap: the click does the rest
+  d.kind.show(false); d.kind.bin().classList.remove('over');
   d.tiles.forEach(t => { t.style.transform = ''; t.classList.remove('drag', 'shift', 'gone'); });
   noClick = true; setTimeout(() => { noClick = false; }, 100);
-  if (e.type === 'pointerup' && d.del) return deleteScene(d.name);
-  if (e.type === 'pointerup' && d.to !== d.from) { setUndo(null); if (sceneOp({type:'scene', op:'move', name: d.name, to: d.to})) return; }
-  renderScenes();
+  if (e.type === 'pointerup' && (d.del || d.to !== d.from) && d.kind.end(d, d.del, d.to)) return;
+  d.kind.redraw();
 }
-$('scenes').addEventListener('pointerdown', e => {
+function dragDown(e, kind, b, tiles, name) {
   if (dragS) dragEnd({pointerId: dragS.id, type: 'pointercancel'});   // an earlier drag never got its end
-  const b = e.target.closest('.scene'); if (!b || (e.pointerType === 'mouse' && e.button)) return;
-  const tiles = [...document.querySelectorAll('#scenes .scene')], from = tiles.indexOf(b);
+  if (!b || (e.pointerType === 'mouse' && e.button)) return;
+  const from = tiles.indexOf(b);
   if (from < 0) return;
-  const d = dragS = {el: b, id: e.pointerId, touch: e.pointerType !== 'mouse', name: S.scenes[from].name, from, to: from, tiles,
+  const d = dragS = {kind, el: b, id: e.pointerId, touch: e.pointerType !== 'mouse', name, from, to: from, tiles,
     x0: e.pageX, y0: e.pageY, px: e.pageX, py: e.pageY, cy: e.clientY, on: false,
     rects: tiles.map(t => { const r = t.getBoundingClientRect(); return {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height}; })};
   if (d.touch) d.hold = setTimeout(() => { if (dragS === d && !d.on) dragStart(d); }, HOLD_MS);
   try { b.setPointerCapture(e.pointerId); } catch (_) {}
+}
+$('scenes').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.scene'), tiles = [...document.querySelectorAll('#scenes .scene')];
+  dragDown(e, TILES, b, tiles, b && S.scenes[tiles.indexOf(b)] ? S.scenes[tiles.indexOf(b)].name : '');
 });
+$('dots').addEventListener('pointerdown', e => dragDown(e, DOTS, e.target.closest('.dot'), [...document.querySelectorAll('#dots .dot')]));
+$('dots').addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('pointermove', dragMove);
 document.addEventListener('pointerup', dragEnd);
 document.addEventListener('pointercancel', dragEnd);
@@ -747,7 +951,7 @@ function deleteScene(name) {
   const old = sceneVals(S.scenes[i]), wasCur = curScene === name;
   if (!sceneOp({type:'scene', op:'delete', name})) return renderScenes();
   if (wasCur) setCur(null);
-  setUndo(`„${name}“ gelöscht`, {type:'scene', op:'save', name, ...old, to: i}, wasCur ? null : undefined, name);
+  setUndo(`„${name}“ gelöscht`, {type:'scene', op:'save', name, ...sceneWire(old), to: i}, wasCur ? null : undefined, name);
   renderScenes();
 }
 // store the current light under `name`; undo restores the old values, or removes a new scene again
@@ -755,7 +959,7 @@ function saveScene(name) {
   const ex = sceneBy(name), old = ex && sceneVals(ex), prev = curScene;
   if (!sceneOp({type:'scene', op:'save', name})) return false;
   setCur(name);
-  setUndo(`„${name}“ ${ex ? 'überschrieben' : 'gespeichert'}`, ex ? {type:'scene', op:'save', name, ...old} : {type:'scene', op:'delete', name}, name, prev);
+  setUndo(`„${name}“ ${ex ? 'überschrieben' : 'gespeichert'}`, ex ? {type:'scene', op:'save', name, ...sceneWire(old)} : {type:'scene', op:'delete', name}, name, prev);
   renderScenes();
   return true;
 }
@@ -812,6 +1016,7 @@ function calRestore() {                           // give the light back; waits 
   k.spots.forEach((rgbw, i) => putSpot(i, rgbw, k.dims[i]));
   S.master = k.master; S.blackout = k.blackout;
   send({type:'set', master: k.master, blackout: k.blackout});
+  if (k.play !== undefined && k.play !== S.play) { if (k.play) seqRestart(); S.play = k.play; send({type:'set', play: k.play}); }
   renderAll();
 }
 function calStop() {                              // end the comparison and drop values that were not saved
@@ -826,7 +1031,8 @@ function calChanged(w) {
 $('calshow').onclick = () => {
   if (calOn) { calOn = false; calRestore(); return renderCal(); }   // only the light goes back, the values stay
   if (!online()) return toast('Keine Verbindung zum Node.');
-  if (!calKeep) { calKeep = {master: S.master, blackout: S.blackout, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; calStore(); }
+  if (!calKeep) { calKeep = {master: S.master, blackout: S.blackout, play: S.play, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; calStore(); }
+  if (S.play) { S.play = false; send({type:'set', play: false}); }
   calOn = true;
   S.master = 255; S.blackout = false;
   send({type:'set', master: 255, blackout: false});

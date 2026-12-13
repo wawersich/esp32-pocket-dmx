@@ -7,6 +7,7 @@
 #include "driver/temperature_sensor.h"
 #include "esp_app_desc.h"
 #include "esp_check.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -20,7 +21,8 @@
 #include "pdmx_store.h"
 #include "pdmx_web.h"
 
-#define TICK_MS          50      /* state broadcasts are coalesced to at most 20/s */
+#define TICK_MS          20      /* colour sequences are rendered at this rate */
+#define STATE_EVERY_MS   50      /* state broadcasts are coalesced to at most 20/s */
 #define INFO_EVERY_MS    5000
 #define FPS_EVERY_MS     1000
 
@@ -35,6 +37,9 @@ static pdmx_scenes_t s_scenes;
 static pdmx_dmx_cfg_t s_cfg;
 static bool s_state_dirty;
 static bool s_selftest_failed;
+static bool s_selftest_running;            /* sequences hold still, so the data check means something */
+static int64_t s_start_us[PDMX_SPOTS];     /* start of each spot's sequence (esp_timer time) */
+static uint8_t s_sent[PDMX_UNIVERSE];      /* last universe handed to the DMX sender */
 static float s_fps;
 static bool s_has_temp;
 static float s_temp;
@@ -42,11 +47,75 @@ static temperature_sensor_handle_t s_tsens;
 
 /* ---------- helpers (caller holds s_mx) ---------- */
 
+static void positions_locked(int64_t now, int64_t pos_us[PDMX_SPOTS])
+{
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        pos_us[i] = now - s_start_us[i];
+    }
+}
+
+/* Render the light with the running sequences; hand it to the sender only if it changed (the
+ * self-test forgives differing frames only while the values change). */
 static void output_locked(void)
 {
-    uint8_t u[PDMX_UNIVERSE];
-    pdmx_render_universe(&s_light, s_cfg.addr, u);
-    pdmx_dmx_set_universe(u);
+    static uint8_t u[PDMX_UNIVERSE];
+    int64_t pos[PDMX_SPOTS];
+    positions_locked(esp_timer_get_time(), pos);
+    pdmx_render_universe(&s_light, pos, s_cfg.addr, u);
+    if (memcmp(u, s_sent, sizeof(u)) != 0) {
+        memcpy(s_sent, u, sizeof(u));
+        pdmx_dmx_set_universe(u);
+    }
+}
+
+static bool any_runs_locked(void)
+{
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        if (pdmx_spot_runs(&s_light, i)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Start all sequences with their first colour at full strength (owner, 2026-12-13): the clock is
+ * set just behind the fade-in of colour 1, so a start never shows the last colour fading over. */
+static void restart_sequences_locked(void)
+{
+    int64_t now = esp_timer_get_time();
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        s_start_us[i] = now - (int64_t)s_light.spot[i].t_ms * 1000 * s_light.spot[i].fade / 100;
+    }
+}
+
+/* A new time per colour takes effect at once: the running colour keeps its progress (e.g. half
+ * faded in) and goes on at the new speed. */
+static void keep_phase_locked(const pdmx_light_t *before)
+{
+    int64_t now = esp_timer_get_time();
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        uint16_t t0 = before->spot[i].t_ms, t1 = s_light.spot[i].t_ms;
+        if (t0 == t1 || !t0) {
+            continue;
+        }
+        int64_t milli = (now - s_start_us[i]) / t0;          /* progress in 1/1000 colours */
+        int64_t cycle = (int64_t)before->spot[i].n * 1000;
+        if (milli < 0) {
+            milli = 0;
+        }
+        s_start_us[i] = now - (milli % cycle) * t1;
+    }
+}
+
+/* position of each sequence inside its cycle, for the page's preview */
+static void pos_ms_locked(uint32_t out[PDMX_SPOTS])
+{
+    int64_t now = esp_timer_get_time();
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        int64_t cycle = (int64_t)s_light.spot[i].n * s_light.spot[i].t_ms;
+        int64_t ms = (now - s_start_us[i]) / 1000;
+        out[i] = (uint32_t)(ms > 0 && cycle > 0 ? ms % cycle : 0);
+    }
 }
 
 static void light_changed_locked(void)
@@ -60,7 +129,9 @@ static char *state_json_locked(void)
 {
     uint8_t ch[PDMX_FIXTURE_CHANNELS];
     pdmx_dmx_get_channels(s_cfg.addr, ch);   /* read back from the DMX send buffer */
-    return pdmx_json_state(&s_light, ch);
+    uint32_t pos[PDMX_SPOTS];
+    pos_ms_locked(pos);
+    return pdmx_json_state(&s_light, ch, pos);
 }
 
 static char *info_json_locked(void)
@@ -79,7 +150,12 @@ static char *info_json_locked(void)
         .ssid = ns.ssid,
         .mode = ns.mode,
         .cfg = s_cfg,
+        .heap_free = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_8BIT),
+        .heap_min = (uint32_t)esp_get_minimum_free_heap_size(),
     };
+    uint32_t pos[PDMX_SPOTS];
+    pos_ms_locked(pos);
+    in.pos_ms = pos;
     return pdmx_json_info(&in);
 }
 
@@ -98,17 +174,37 @@ static void update_led(void)
     }
 }
 
+/* The scene list can be several KB: build it from a copy, outside s_mx. */
+static pdmx_scenes_t *scenes_copy_locked(void)
+{
+    pdmx_scenes_t *c = malloc(sizeof(*c));
+    if (c) {
+        memcpy(c, &s_scenes, sizeof(*c));
+    }
+    return c;
+}
+
+static char *scenes_json_from(pdmx_scenes_t *c)
+{
+    char *js = c ? pdmx_json_scenes(c) : NULL;
+    free(c);
+    if (!js) {
+        ESP_LOGE(TAG, "scene list: out of memory");
+    }
+    return js;
+}
+
 /* ---------- web callbacks (web server task) ---------- */
 
 static void on_ws_open(int fd)
 {
     xSemaphoreTake(s_mx, portMAX_DELAY);
     char *state = state_json_locked();
-    char *scenes = pdmx_json_scenes(&s_scenes);
+    pdmx_scenes_t *copy = scenes_copy_locked();
     char *info = info_json_locked();
     xSemaphoreGive(s_mx);
     pdmx_web_send(fd, state);
-    pdmx_web_send(fd, scenes);
+    pdmx_web_send(fd, scenes_json_from(copy));
     pdmx_web_send(fd, info);
 }
 
@@ -116,24 +212,36 @@ static void on_ws_message(int fd, const char *data, size_t len)
 {
     pdmx_msg_t m;
     const char *err = pdmx_msg_parse(data, len, &m);
-    char *scenes = NULL, *info = NULL;
+    char *info = NULL;
+    pdmx_scenes_t *scenes = NULL;              /* copy for the list, built after the lock */
+    uint32_t dirty = 0;                        /* scene slots to write to flash */
+    bool save_cfg = false;
+    pdmx_dmx_cfg_t cfg;
 
     xSemaphoreTake(s_mx, portMAX_DELAY);
     if (!err) {
         switch (m.type) {
-        case PDMX_MSG_SET:
+        case PDMX_MSG_SET: {
+            static pdmx_light_t before;        /* only this task handles messages */
+            before = s_light;
             if (pdmx_light_apply(&s_light, &m)) {
+                if (m.set.has_play && m.set.play && !before.play) {
+                    restart_sequences_locked();   /* "Abspielen": all spots in step again */
+                } else {
+                    keep_phase_locked(&before);
+                }
                 light_changed_locked();
             }
             break;
+        }
 
         case PDMX_MSG_SCENE: {
-            uint32_t dirty = 0;                /* slots to write to flash */
             if (m.scene.op == PDMX_SCENE_SAVE) {
-                pdmx_light_t v = s_light;
+                static pdmx_light_t v;
+                v = s_light;
                 if (m.scene.has_values) {
                     v.master = m.scene.master;
-                    memcpy(v.spots, m.scene.spots, sizeof(v.spots));
+                    memcpy(v.spot, m.scene.spot, sizeof(v.spot));
                     memcpy(v.dims, m.scene.dims, sizeof(v.dims));
                 }
                 int slot = pdmx_scene_save(&s_scenes, m.scene.name, &v);
@@ -160,23 +268,27 @@ static void on_ws_message(int fd, const char *data, size_t len)
                     dirty = (uint32_t)changed;
                 }
             } else if (pdmx_scene_load(&s_scenes, m.scene.name, &s_light)) {
+                restart_sequences_locked();
                 light_changed_locked();
             } else {
                 err = "Diese Szene gibt es nicht mehr.";
             }
-            if (dirty && pdmx_store_save_scenes(&s_scenes, dirty) != ESP_OK) {
-                err = "Szene konnte nicht dauerhaft gespeichert werden.";
+            scenes = scenes_copy_locked();
+            if (!scenes && dirty) {
+                /* no memory for a copy: write straight from the live scenes, under the lock */
+                if (pdmx_store_save_scenes(&s_scenes, dirty) != ESP_OK) {
+                    err = "Szene konnte nicht dauerhaft gespeichert werden.";
+                }
+                dirty = 0;
             }
-            scenes = pdmx_json_scenes(&s_scenes);
             break;
         }
 
         case PDMX_MSG_CONFIG:
             if (pdmx_dmx_cfg_apply(&s_cfg, &m)) {
                 pdmx_dmx_set_config(&s_cfg);
-                if (pdmx_store_save_dmx_cfg(&s_cfg) != ESP_OK) {
-                    err = "Einstellung konnte nicht dauerhaft gespeichert werden.";
-                }
+                save_cfg = true;
+                cfg = s_cfg;
                 output_locked();               /* the start address may have moved */
                 s_state_dirty = true;
             }
@@ -184,21 +296,28 @@ static void on_ws_message(int fd, const char *data, size_t len)
             break;
         }
     }
+    if (err && !scenes && m.type == PDMX_MSG_SCENE) {
+        /* the page shows scene actions at once: a rejected scene message still gets the real list */
+        scenes = scenes_copy_locked();
+    }
     xSemaphoreGive(s_mx);
 
+    /* flash writes outside s_mx: the 20 ms clock of the sequences keeps running */
+    if (dirty && scenes && pdmx_store_save_scenes(scenes, dirty) != ESP_OK) {
+        err = "Szene konnte nicht dauerhaft gespeichert werden.";
+    }
+    if (save_cfg && pdmx_store_save_dmx_cfg(&cfg) != ESP_OK) {
+        err = "Einstellung konnte nicht dauerhaft gespeichert werden.";
+    }
     if (err) {
         ESP_LOGW(TAG, "message rejected: %s", err);
         pdmx_web_send(fd, pdmx_json_error(err));
-        if (!scenes) {
-            /* the page shows scene actions at once: after any rejected message it gets the real list */
-            xSemaphoreTake(s_mx, portMAX_DELAY);
-            char *list = pdmx_json_scenes(&s_scenes);
-            xSemaphoreGive(s_mx);
-            pdmx_web_send(fd, list);
-        }
     }
     if (scenes) {
-        pdmx_web_broadcast(scenes);
+        char *list = scenes_json_from(scenes);
+        if (list) {
+            pdmx_web_broadcast(list);
+        }
     }
     if (info) {
         pdmx_web_broadcast(info);
@@ -227,7 +346,13 @@ static char *selftest_json(const pdmx_selftest_t *r)
 
 static bool run_selftest(pdmx_selftest_t *r)
 {
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    s_selftest_running = true;
+    xSemaphoreGive(s_mx);
     pdmx_dmx_selftest(r);
+    xSemaphoreTake(s_mx, portMAX_DELAY);
+    s_selftest_running = false;
+    xSemaphoreGive(s_mx);
     xSemaphoreTake(s_mx, portMAX_DELAY);
     s_selftest_failed = !r->ok;
     xSemaphoreGive(s_mx);
@@ -260,15 +385,14 @@ static void on_reboot(void)
 static void app_task(void *arg)
 {
     TickType_t wake = xTaskGetTickCount();
-    uint32_t fps_ms = 0, info_ms = 0;
+    int64_t next_fps = 0, next_info = 0, next_state = 0;
     for (;;) {
         xTaskDelayUntil(&wake, pdMS_TO_TICKS(TICK_MS));
-        fps_ms += TICK_MS;
-        info_ms += TICK_MS;
+        int64_t now = esp_timer_get_time();
 
         char *state = NULL, *info = NULL;
-        if (fps_ms >= FPS_EVERY_MS) {
-            fps_ms = 0;
+        if (now >= next_fps) {
+            next_fps = now + FPS_EVERY_MS * 1000LL;
             float fps = pdmx_dmx_fps();
             float t;
             bool has_t = s_tsens && temperature_sensor_get_celsius(s_tsens, &t) == ESP_OK;
@@ -281,12 +405,16 @@ static void app_task(void *arg)
             xSemaphoreGive(s_mx);
         }
         xSemaphoreTake(s_mx, portMAX_DELAY);
-        if (s_state_dirty) {
+        if (!s_selftest_running && any_runs_locked()) {
+            output_locked();                      /* only the output: no broadcast, nothing stored */
+        }
+        if (s_state_dirty && now >= next_state) {
             s_state_dirty = false;
+            next_state = now + STATE_EVERY_MS * 1000LL;
             state = state_json_locked();
         }
-        if (info_ms >= INFO_EVERY_MS) {
-            info_ms = 0;
+        if (now >= next_info) {
+            next_info = now + INFO_EVERY_MS * 1000LL;
             info = info_json_locked();
         }
         xSemaphoreGive(s_mx);
@@ -301,6 +429,7 @@ static void app_task(void *arg)
             update_led();
         }
     }
+
 }
 
 /* ---------- start ---------- */
@@ -320,6 +449,7 @@ esp_err_t app_start(void)
     pdmx_store_load_light(&s_light);           /* strobe always starts at 0 */
     pdmx_store_load_scenes(&s_scenes);
 
+    restart_sequences_locked();
     output_locked();                           /* first frame already carries the restored state */
     ESP_RETURN_ON_ERROR(pdmx_dmx_start(&s_cfg), TAG, "dmx");
     if (pdmx_led_start() != ESP_OK) {

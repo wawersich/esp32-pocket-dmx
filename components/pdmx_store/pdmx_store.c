@@ -18,7 +18,8 @@
 
 static const char *TAG = "store";
 
-static SemaphoreHandle_t s_mutex;          /* guards s_light, s_dirty and NVS writes */
+static SemaphoreHandle_t s_mutex;          /* serializes NVS writes */
+static portMUX_TYPE s_light_lock = portMUX_INITIALIZER_UNLOCKED;   /* guards s_light, s_dirty */
 static pdmx_light_t s_light;
 static bool s_dirty;
 static TaskHandle_t s_writer;
@@ -183,7 +184,7 @@ bool pdmx_store_load_light(pdmx_light_t *l)
     if (nvs_open(NS_STATE, NVS_READONLY, &h) != ESP_OK) {
         return false;
     }
-    uint8_t buf[PDMX_STATE_BLOB_SIZE + 8];
+    uint8_t buf[PDMX_STATE_BLOB_MAX + 8];
     size_t n = sizeof(buf);
     pdmx_light_t tmp;
     bool ok = nvs_get_blob(h, "light", buf, &n) == ESP_OK && pdmx_state_unpack(buf, n, &tmp);
@@ -196,17 +197,30 @@ bool pdmx_store_load_light(pdmx_light_t *l)
     return ok;
 }
 
-/* Caller holds s_mutex. */
-static void write_light_locked(void)
+/* Write the pending light state, if any. The copy is taken under a spinlock only, so reporting a
+ * change never waits for a flash write (s_mutex serializes the NVS writes themselves). */
+static void write_light(void)
 {
-    uint8_t buf[PDMX_STATE_BLOB_SIZE];
-    size_t n = pdmx_state_pack(&s_light, buf, sizeof(buf));
+    pdmx_light_t l;
+    /* take the write lock first: a flush before a restart then waits for a write in progress */
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    taskENTER_CRITICAL(&s_light_lock);
+    bool dirty = s_dirty;
+    l = s_light;
+    s_dirty = false;
+    taskEXIT_CRITICAL(&s_light_lock);
+    if (!dirty) {
+        xSemaphoreGive(s_mutex);
+        return;
+    }
+    uint8_t buf[PDMX_STATE_BLOB_MAX];
+    size_t n = pdmx_state_pack(&l, buf, sizeof(buf));
     nvs_handle_t h;
     esp_err_t err = nvs_open(NS_STATE, NVS_READWRITE, &h);
     if (err == ESP_OK) {
         err = commit_close(h, nvs_set_blob(h, "light", buf, n));
     }
-    s_dirty = false;
+    xSemaphoreGive(s_mutex);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "saving light state failed: %s", esp_err_to_name(err));
     }
@@ -219,20 +233,16 @@ static void writer_task(void *arg)
         /* debounce: wait until there was no change for DEBOUNCE_MS */
         while (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DEBOUNCE_MS)) > 0) {
         }
-        xSemaphoreTake(s_mutex, portMAX_DELAY);
-        if (s_dirty) {
-            write_light_locked();
-        }
-        xSemaphoreGive(s_mutex);
+        write_light();
     }
 }
 
 void pdmx_store_light_changed(const pdmx_light_t *l)
 {
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    taskENTER_CRITICAL(&s_light_lock);
     s_light = *l;
     s_dirty = true;
-    xSemaphoreGive(s_mutex);
+    taskEXIT_CRITICAL(&s_light_lock);
     if (s_writer) {
         xTaskNotifyGive(s_writer);
     }
@@ -240,11 +250,7 @@ void pdmx_store_light_changed(const pdmx_light_t *l)
 
 void pdmx_store_flush(void)
 {
-    xSemaphoreTake(s_mutex, portMAX_DELAY);
-    if (s_dirty) {
-        write_light_locked();
-    }
-    xSemaphoreGive(s_mutex);
+    write_light();
 }
 
 /* ---------- scenes ---------- */

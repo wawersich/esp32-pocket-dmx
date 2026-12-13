@@ -10,7 +10,7 @@
 #include "pdmx_net.h"
 
 #define MAX_SOCKETS   12
-#define WS_MAX_LEN    1024     /* client messages are small; anything bigger is dropped */
+#define WS_MAX_LEN    2048     /* largest client message: undo of a scene with 8 colours per spot (~1 KB) */
 #define BODY_MAX_LEN  512
 
 static const char *TAG = "web";

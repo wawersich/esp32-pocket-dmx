@@ -41,13 +41,41 @@ extern "C" {
 
 #define PDMX_SPOT_ALL          (-1)
 
+/* colour sequence of one spot (docs/plans/farbsequenzen.md) */
+#define PDMX_SEQ_MAX           8      /* colours per spot */
+#define PDMX_SEQ_T_MIN_MS      200    /* time per colour */
+#define PDMX_SEQ_T_MAX_MS      60000
+#define PDMX_SEQ_T_DEFAULT_MS  2000
+#define PDMX_SEQ_FADE_DEFAULT  50     /* % of the time used for fading */
+
+typedef struct {
+    uint8_t n;                        /* 1..PDMX_SEQ_MAX colours; one colour = no sequence */
+    uint8_t c[PDMX_SEQ_MAX][4];       /* R, G, B, W; entries from n on are zero */
+    uint16_t t_ms;                    /* time per colour */
+    uint8_t fade;                     /* 0..100: share of that time spent fading in from the colour before */
+} pdmx_seq_t;
+
 typedef struct {
     uint8_t master;                   /* lamp channel 1 */
     bool blackout;                    /* all channels 0, state kept */
     uint8_t strobe;                   /* lamp channel 18 */
-    uint8_t spots[PDMX_SPOTS][4];     /* R, G, B, W */
+    pdmx_seq_t spot[PDMX_SPOTS];      /* colour, or colour sequence, of each spot */
+    uint8_t cur[PDMX_SPOTS];          /* selected colour: edited, and shown while stopped */
     uint8_t dims[PDMX_SPOTS];         /* per-spot brightness, applied here */
+    bool play;                        /* sequences run */
 } pdmx_light_t;
+
+/* A sequence with one colour c. */
+void pdmx_seq_single(pdmx_seq_t *q, const uint8_t c[4]);
+/* Clamp n, t, fade into range and zero unused colours. */
+void pdmx_seq_normalize(pdmx_seq_t *q);
+/* Colour of the sequence pos_us after its start: each colour lasts t_ms; during the first
+ * `fade` % of that time it fades in from the colour before. */
+void pdmx_seq_colour(const pdmx_seq_t *q, int64_t pos_us, uint8_t out[4]);
+/* True if spot i is animated right now (playing, more than one colour). */
+bool pdmx_spot_runs(const pdmx_light_t *l, int i);
+/* The selected colour of spot i. */
+const uint8_t *pdmx_spot_colour(const pdmx_light_t *l, int i);
 
 typedef enum {
     PDMX_FRAME_SHORT = 0,             /* start code + (addr + 17) slots */
@@ -68,11 +96,13 @@ typedef struct {
 void pdmx_light_init(pdmx_light_t *l);
 void pdmx_dmx_cfg_init(pdmx_dmx_cfg_t *cfg);
 
-/* The 18 lamp channel values for the current state. */
-void pdmx_compute_channels(const pdmx_light_t *l, uint8_t out[PDMX_FIXTURE_CHANNELS]);
+/* The 18 lamp channel values. pos_us: position of each spot's sequence (time since its start);
+ * NULL shows the selected colours, as while stopped. */
+void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint8_t out[PDMX_FIXTURE_CHANNELS]);
 
-/* Output pipeline: light state (later: effects) -> 512-slot universe. */
-void pdmx_render_universe(const pdmx_light_t *l, uint16_t addr, uint8_t universe[PDMX_UNIVERSE]);
+/* Output pipeline: light state with its sequences -> 512-slot universe. */
+void pdmx_render_universe(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint16_t addr,
+                          uint8_t universe[PDMX_UNIVERSE]);
 
 /* Number of data slots per frame (without the start code). */
 uint16_t pdmx_frame_slots(const pdmx_dmx_cfg_t *cfg);
@@ -94,10 +124,12 @@ typedef enum { PDMX_SCENE_SAVE, PDMX_SCENE_LOAD, PDMX_SCENE_DELETE, PDMX_SCENE_M
 typedef struct {
     pdmx_msg_type_t type;
     struct {
-        bool has_master, has_blackout, has_strobe, has_rgbw, has_dim;
+        bool has_master, has_blackout, has_strobe, has_rgbw, has_dim, has_seq, has_cur, has_play;
         uint8_t master, strobe, dim;
-        bool blackout;
-        uint8_t rgbw[4];
+        bool blackout, play;
+        uint8_t rgbw[4];              /* the selected colour of the spot */
+        pdmx_seq_t seq;               /* the whole sequence of the spot */
+        uint8_t cur;                  /* select a colour (clamped to the sequence) */
         int spot;                     /* 0..3 or PDMX_SPOT_ALL */
     } set;
     struct {
@@ -105,7 +137,7 @@ typedef struct {
         char name[PDMX_SCENE_NAME_BYTES + 1];
         bool has_values;              /* save: store these values instead of the current light */
         uint8_t master;
-        uint8_t spots[PDMX_SPOTS][4];
+        pdmx_seq_t spot[PDMX_SPOTS];
         uint8_t dims[PDMX_SPOTS];
         bool has_to;                  /* save (optional) and move: target position, 0-based */
         int to;
@@ -141,7 +173,7 @@ typedef struct {
     uint32_t seq;                     /* list position: ascending seq, ties by slot index */
     char name[PDMX_SCENE_NAME_BYTES + 1];
     uint8_t master;
-    uint8_t spots[PDMX_SPOTS][4];
+    pdmx_seq_t spot[PDMX_SPOTS];
     uint8_t dims[PDMX_SPOTS];
 } pdmx_scene_t;
 
@@ -152,7 +184,8 @@ typedef struct {
 int pdmx_scene_find(const pdmx_scenes_t *sc, const char *name);
 /* Store the light under `name`; returns the slot written, or -1 if all are used. */
 int pdmx_scene_save(pdmx_scenes_t *sc, const char *name, const pdmx_light_t *l);
-/* Copy the scene into the light state and end a blackout; false if not found. */
+/* Copy the scene into the light state, select the first colours, play and end a blackout;
+ * false if not found. */
 bool pdmx_scene_load(const pdmx_scenes_t *sc, const char *name, pdmx_light_t *l);
 /* Returns the slot freed, or -1 if not found. */
 int pdmx_scene_delete(pdmx_scenes_t *sc, const char *name);
@@ -165,10 +198,12 @@ int32_t pdmx_scene_move(pdmx_scenes_t *sc, const char *name, int to);
 
 /* ---------- storage format (NVS blobs) ---------- */
 
-#define PDMX_STATE_BLOB_VERSION  1
-#define PDMX_STATE_BLOB_SIZE     (3 + PDMX_SPOTS * 4 + PDMX_SPOTS)
-#define PDMX_SCENE_BLOB_VERSION  1
-#define PDMX_SCENE_BLOB_MAX      (1 + 4 + 1 + PDMX_SPOTS * 4 + PDMX_SPOTS + 1 + PDMX_SCENE_NAME_BYTES)
+/* Version 1 (no sequences) is still read and converted; version 2 is written. */
+#define PDMX_SEQ_BLOB_MAX        (1 + 2 + 1 + PDMX_SEQ_MAX * 4)          /* n, t, fade, colours */
+#define PDMX_STATE_BLOB_VERSION  2
+#define PDMX_STATE_BLOB_MAX      (4 + 2 * PDMX_SPOTS + PDMX_SPOTS * PDMX_SEQ_BLOB_MAX)
+#define PDMX_SCENE_BLOB_VERSION  2
+#define PDMX_SCENE_BLOB_MAX      (1 + 4 + 1 + PDMX_SPOTS + PDMX_SPOTS * PDMX_SEQ_BLOB_MAX + 1 + PDMX_SCENE_NAME_BYTES)
 
 /* Strobe is never stored: it always starts at 0. Return the size written, 0 if cap is too small. */
 size_t pdmx_state_pack(const pdmx_light_t *l, uint8_t *buf, size_t cap);
@@ -190,10 +225,13 @@ typedef struct {
     const char *ssid;
     const char *mode;                 /* "sta" | "ap" | "apsta" */
     pdmx_dmx_cfg_t cfg;
+    const uint32_t *pos_ms;           /* position of each spot's sequence, NULL = leave out */
+    uint32_t heap_free, heap_min;     /* bytes; 0 = leave out */
 } pdmx_info_t;
 
-/* dmx may be NULL to leave the field out. */
-char *pdmx_json_state(const pdmx_light_t *l, const uint8_t dmx[PDMX_FIXTURE_CHANNELS]);
+/* dmx and pos_ms (position of each spot's sequence) may be NULL to leave the field out. */
+char *pdmx_json_state(const pdmx_light_t *l, const uint8_t dmx[PDMX_FIXTURE_CHANNELS], const uint32_t pos_ms[PDMX_SPOTS]);
+/* The scene list is printed scene by scene into one buffer (small memory peak); NULL if out of memory. */
 char *pdmx_json_scenes(const pdmx_scenes_t *sc);
 char *pdmx_json_info(const pdmx_info_t *info);
 char *pdmx_json_error(const char *msg);
