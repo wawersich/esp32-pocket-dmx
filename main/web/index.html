@@ -78,6 +78,9 @@ body.undo #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
 #undo button{background:var(--ink);color:#111;border-color:var(--ink);font-weight:650}
 .scene.drag{z-index:2;cursor:grabbing;border-color:var(--ink);background:#2b2d35;box-shadow:0 10px 24px #000c}
 .scene.shift{transition:transform .15s}
+/* the tile pops and flashes when it comes loose (scale is separate from the transform that follows the finger) */
+.scene.drag{animation:lift .3s ease-out}
+@keyframes lift{0%{scale:1;filter:brightness(1.8)}45%{scale:1.14}100%{scale:1;filter:none}}
 button:disabled{opacity:.35}
 .ml{display:flex;gap:5px;padding:6px 7px;border-radius:9px;background:linear-gradient(#34363e,#16171b);box-shadow:inset 0 1px 0 #4a4c55}
 .ml i{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.5px #0c0c0e,0 0 var(--g) var(--c)}
@@ -120,7 +123,7 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1p
 body.off #stage,body.off main section{opacity:.5}
 /* blackout: everything but the blackout button is greyed out and cannot be used */
 body.bo header,body.bo #bar,body.bo #all,body.bo main section,body.bo #undo{opacity:.3;pointer-events:none}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -663,6 +666,9 @@ $('scenes').addEventListener('dragstart', e => e.preventDefault());
 // the tile for a moment (a quick swipe scrolls the page). The dragged tile follows the pointer and
 // the others make room. While dragging, a bin covers the buttons: dropping the tile there deletes it.
 const HOLD_MS = 350;
+// A short tick when a tile is lifted. Only Android has vibration for web pages; on the iPhone no
+// browser offers it (tried a hidden switch control, no effect), there the tile pops visibly instead.
+function haptic() { try { if (navigator.vibrate) navigator.vibrate(10); } catch (_) {} }
 function dragStart(d) {
   d.on = true; clearTimeout(d.hold);
   d.el.classList.add('drag');
@@ -672,7 +678,7 @@ function dragStart(d) {
   d.bin = {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height};
   d.liftY = d.cy;
   d.timer = setInterval(dragScroll, 30);
-  if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
+  haptic();
   dragMove({pointerId: d.id});
 }
 function dragMove(e) {
