@@ -1,0 +1,36 @@
+# Target hardware: Seeed XIAO ESP32S3 on the Radig DMX node carrier board
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+
+# Custom partition table: two OTA slots, core dump, large NVS
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Console on the built-in USB-Serial/JTAG (the only USB port of the XIAO)
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# 1 ms tick: DMX frame pacing with vTaskDelayUntil
+CONFIG_FREERTOS_HZ=1000
+
+# 160 MHz is plenty and keeps the module cooler than 240 MHz
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+
+# Keep the DMX UART interrupt running while flash is written (NVS)
+CONFIG_UART_ISR_IN_IRAM=y
+
+# Web server: WebSocket support, room for captive-portal connection bursts
+CONFIG_HTTPD_WS_SUPPORT=y
+# origin check before, initial messages after the WebSocket handshake
+CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
+CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_LWIP_MAX_SOCKETS=20
+# the web server's work queue is a UDP mailbox: room for bursts of broadcasts
+CONFIG_LWIP_UDP_RECVMBOX_SIZE=16
+
+# Post-mortem debugging: core dump to flash, read with `idf.py coredump-info`
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+
+# Task watchdog stays on (default), also watching both idle tasks
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y

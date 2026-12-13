@@ -1,0 +1,300 @@
+#include "pdmx_store.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "esp_check.h"
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+
+#define NS_CFG     "cfg"
+#define NS_STATE   "state"
+#define NS_SCENES  "scenes"
+#define DEBOUNCE_MS 3000
+
+static const char *TAG = "store";
+
+static SemaphoreHandle_t s_mutex;          /* guards s_light, s_dirty and NVS writes */
+static pdmx_light_t s_light;
+static bool s_dirty;
+static TaskHandle_t s_writer;
+
+static void writer_task(void *arg);
+
+esp_err_t pdmx_store_init(void)
+{
+    /* lock and writer first: all functions stay usable (and fail softly) even if NVS does not work */
+    s_mutex = xSemaphoreCreateMutex();
+    ESP_RETURN_ON_FALSE(s_mutex, ESP_ERR_NO_MEM, TAG, "mutex");
+    ESP_RETURN_ON_FALSE(xTaskCreate(writer_task, "store", 3072, NULL, 3, &s_writer) == pdPASS,
+                        ESP_ERR_NO_MEM, TAG, "writer task");
+
+    esp_err_t err = nvs_flash_init();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "NVS unusable (%s), erasing", esp_err_to_name(err));
+        nvs_flash_erase();
+        err = nvs_flash_init();
+    }
+    return err;
+}
+
+/* ---------- small helpers ---------- */
+
+static esp_err_t set_u16(nvs_handle_t h, const char *key, uint16_t v)
+{
+    return nvs_set_u16(h, key, v);
+}
+
+static esp_err_t commit_close(nvs_handle_t h, esp_err_t err)
+{
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err;
+}
+
+/* ---------- DMX settings ---------- */
+
+void pdmx_store_load_dmx_cfg(pdmx_dmx_cfg_t *cfg)
+{
+    pdmx_dmx_cfg_init(cfg);
+    nvs_handle_t h;
+    if (nvs_open(NS_CFG, NVS_READONLY, &h) != ESP_OK) {
+        return;
+    }
+    uint16_t v16;
+    uint8_t v8;
+    if (nvs_get_u16(h, "dmx_addr", &v16) == ESP_OK) {
+        cfg->addr = v16;
+    }
+    if (nvs_get_u8(h, "frame_mode", &v8) == ESP_OK) {
+        cfg->frame = v8 == PDMX_FRAME_FULL ? PDMX_FRAME_FULL : PDMX_FRAME_SHORT;
+    }
+    if (nvs_get_u16(h, "frame_interval", &v16) == ESP_OK) {
+        cfg->interval_ms = v16;
+    }
+    nvs_close(h);
+    pdmx_dmx_cfg_normalize(cfg);
+}
+
+esp_err_t pdmx_store_save_dmx_cfg(const pdmx_dmx_cfg_t *cfg)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS_CFG, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = set_u16(h, "dmx_addr", cfg->addr);
+        if (err == ESP_OK) {
+            err = nvs_set_u8(h, "frame_mode", (uint8_t)cfg->frame);
+        }
+        if (err == ESP_OK) {
+            err = set_u16(h, "frame_interval", cfg->interval_ms);
+        }
+        err = commit_close(h, err);
+    }
+    xSemaphoreGive(s_mutex);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "saving DMX settings failed: %s", esp_err_to_name(err));
+    }
+    return err;
+}
+
+/* ---------- home network ---------- */
+
+bool pdmx_store_load_wifi(char ssid[PDMX_SSID_MAX + 1], char pass[PDMX_PASS_MAX + 1], uint8_t *channel)
+{
+    ssid[0] = pass[0] = '\0';
+    *channel = 0;
+    nvs_handle_t h;
+    if (nvs_open(NS_CFG, NVS_READONLY, &h) != ESP_OK) {
+        return false;
+    }
+    size_t n = PDMX_SSID_MAX + 1;
+    bool ok = nvs_get_str(h, "wifi_ssid", ssid, &n) == ESP_OK && ssid[0] != '\0';
+    n = PDMX_PASS_MAX + 1;
+    if (ok && nvs_get_str(h, "wifi_pass", pass, &n) != ESP_OK) {
+        pass[0] = '\0';
+    }
+    if (ok && nvs_get_u8(h, "wifi_chan", channel) != ESP_OK) {
+        *channel = 0;
+    }
+    nvs_close(h);
+    if (!ok) {
+        ssid[0] = '\0';
+    }
+    return ok;
+}
+
+esp_err_t pdmx_store_save_wifi(const char *ssid, const char *pass)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS_CFG, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = nvs_set_str(h, "wifi_ssid", ssid);
+        if (err == ESP_OK) {
+            err = nvs_set_str(h, "wifi_pass", pass);
+        }
+        if (err == ESP_OK) {
+            esp_err_t e = nvs_erase_key(h, "wifi_chan");     /* new network: channel unknown */
+            err = e == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : e;
+        }
+        err = commit_close(h, err);
+    }
+    xSemaphoreGive(s_mutex);
+    return err;
+}
+
+esp_err_t pdmx_store_save_wifi_channel(uint8_t channel)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS_CFG, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        uint8_t old;
+        if (nvs_get_u8(h, "wifi_chan", &old) == ESP_OK && old == channel) {
+            nvs_close(h);                  /* unchanged: spare the flash */
+        } else {
+            err = commit_close(h, nvs_set_u8(h, "wifi_chan", channel));
+        }
+    }
+    xSemaphoreGive(s_mutex);
+    return err;
+}
+
+/* ---------- last light state ---------- */
+
+bool pdmx_store_load_light(pdmx_light_t *l)
+{
+    nvs_handle_t h;
+    if (nvs_open(NS_STATE, NVS_READONLY, &h) != ESP_OK) {
+        return false;
+    }
+    uint8_t buf[PDMX_STATE_BLOB_SIZE + 8];
+    size_t n = sizeof(buf);
+    pdmx_light_t tmp;
+    bool ok = nvs_get_blob(h, "light", buf, &n) == ESP_OK && pdmx_state_unpack(buf, n, &tmp);
+    nvs_close(h);
+    if (ok) {
+        *l = tmp;
+    } else {
+        ESP_LOGW(TAG, "no valid stored light state, using defaults");
+    }
+    return ok;
+}
+
+/* Caller holds s_mutex. */
+static void write_light_locked(void)
+{
+    uint8_t buf[PDMX_STATE_BLOB_SIZE];
+    size_t n = pdmx_state_pack(&s_light, buf, sizeof(buf));
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS_STATE, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = commit_close(h, nvs_set_blob(h, "light", buf, n));
+    }
+    s_dirty = false;
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "saving light state failed: %s", esp_err_to_name(err));
+    }
+}
+
+static void writer_task(void *arg)
+{
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        /* debounce: wait until there was no change for DEBOUNCE_MS */
+        while (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(DEBOUNCE_MS)) > 0) {
+        }
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        if (s_dirty) {
+            write_light_locked();
+        }
+        xSemaphoreGive(s_mutex);
+    }
+}
+
+void pdmx_store_light_changed(const pdmx_light_t *l)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    s_light = *l;
+    s_dirty = true;
+    xSemaphoreGive(s_mutex);
+    if (s_writer) {
+        xTaskNotifyGive(s_writer);
+    }
+}
+
+void pdmx_store_flush(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (s_dirty) {
+        write_light_locked();
+    }
+    xSemaphoreGive(s_mutex);
+}
+
+/* ---------- scenes ---------- */
+
+static void scene_key(int slot, char key[8])
+{
+    snprintf(key, 8, "s%02d", slot);
+}
+
+void pdmx_store_load_scenes(pdmx_scenes_t *sc)
+{
+    memset(sc, 0, sizeof(*sc));
+    nvs_handle_t h;
+    if (nvs_open(NS_SCENES, NVS_READONLY, &h) != ESP_OK) {
+        return;
+    }
+    for (int i = 0; i < PDMX_MAX_SCENES; i++) {
+        char key[8];
+        uint8_t buf[PDMX_SCENE_BLOB_MAX];
+        size_t n = sizeof(buf);
+        scene_key(i, key);
+        if (nvs_get_blob(h, key, buf, &n) != ESP_OK) {
+            continue;
+        }
+        if (!pdmx_scene_unpack(buf, n, &sc->slot[i]) || pdmx_scene_find(sc, sc->slot[i].name) != i) {
+            ESP_LOGW(TAG, "scene %s damaged or duplicate, ignored", key);
+            memset(&sc->slot[i], 0, sizeof(sc->slot[i]));
+        }
+    }
+    nvs_close(h);
+}
+
+esp_err_t pdmx_store_save_scene(const pdmx_scenes_t *sc, int slot)
+{
+    if (slot < 0 || slot >= PDMX_MAX_SCENES) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    char key[8];
+    scene_key(slot, key);
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NS_SCENES, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        if (sc->slot[slot].used) {
+            uint8_t buf[PDMX_SCENE_BLOB_MAX];
+            size_t n = pdmx_scene_pack(&sc->slot[slot], buf, sizeof(buf));
+            err = n ? nvs_set_blob(h, key, buf, n) : ESP_ERR_INVALID_SIZE;
+        } else {
+            err = nvs_erase_key(h, key);
+            if (err == ESP_ERR_NVS_NOT_FOUND) {
+                err = ESP_OK;
+            }
+        }
+        err = commit_close(h, err);
+    }
+    xSemaphoreGive(s_mutex);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "saving scene %s failed: %s", key, esp_err_to_name(err));
+    }
+    return err;
+}

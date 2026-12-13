@@ -59,14 +59,21 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 #blackout[aria-pressed=true]{background:var(--hot);border-color:var(--hot);color:#111}
 
 /* scenes */
-#scenes{display:flex;flex-wrap:wrap;gap:8px}
-.scene{display:flex;align-items:center;gap:8px;padding:0 14px}
-.scene i{width:16px;height:16px;border-radius:50%;background:var(--c);flex:none}
-.scene .x{display:none;color:var(--hot);font-weight:700}
-.edit .scene .x{display:inline}
+#scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#scenes .note{grid-column:1/-1;margin:0}
+.scene{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px 9px;min-height:84px;font-size:14px;line-height:1.2}
+.scene.cur{border-color:var(--ink)}
+.edit .scene{border-color:#5a2618}
+.ml{display:flex;gap:5px;padding:6px 7px;border-radius:9px;background:linear-gradient(#34363e,#16171b);box-shadow:inset 0 1px 0 #4a4c55}
+.ml i{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.5px #0c0c0e,0 0 var(--g) var(--c)}
+.scene .nm{text-align:center;overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.scene .x{display:none;position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:var(--hot);color:#111;font-size:15px;font-weight:700;line-height:22px;text-align:center}
+.edit .scene .x{display:block}
+@media (max-width:359px){.scene{font-size:13px;padding:10px 4px 9px}.ml{gap:3px;padding:5px}.ml i{width:11px;height:11px}}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 input[type=text],input[type=password],input[type=number]{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
 .note{font-size:13px;color:var(--mute)}
+.note.loud{font-size:15px;color:inherit;font-weight:600}
 
 /* sheets */
 .sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:5}
@@ -93,6 +100,10 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-n
 .auto input{width:22px;height:22px;accent-color:var(--ink)}
 #readout{margin:4px 0 0;font-variant-numeric:tabular-nums}
 progress{width:100%;height:10px;accent-color:var(--acc)}
+select{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;width:100%}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);background:#3a1a12;color:#ffd2c4;border:1px solid #7a3020;border-radius:12px;padding:10px 14px;font-size:14px;z-index:9;display:none}
+#toast.on{display:block}
+body.off #stage,body.off main section{opacity:.5}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -130,6 +141,7 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
   <div class="pane" data-p="felder"><div class="sw" id="sw"></div></div>
   <div class="pane" data-p="regler"><div id="chans"></div></div>
   <label class="auto" id="autow"><input type="checkbox" id="auto" checked> Weiß-LEDs für blasse Farben nutzen</label>
+  <div class="row" id="vrow"><label for="vsl">Farbe</label><input type="range" id="vsl" min="0" max="255"><output id="vslv"></output></div>
   <div class="row" id="wrow"><label for="wsl">Weiß</label><input type="range" id="wsl" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff4e0)"><output id="wslv"></output></div>
   <p class="note" id="readout"></p>
 </section>
@@ -169,6 +181,11 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
   <div class="row" style="grid-template-columns:auto 6em"><label for="addr">Startadresse</label><input type="number" id="addr" min="1" max="495" inputmode="numeric"></div>
   <p class="note" id="addrnote"></p>
   <div id="mon"></div>
+  <div class="row" style="grid-template-columns:auto 11em;margin-top:8px"><label for="frame">Paketlänge</label><select id="frame"><option value="short">kurz</option><option value="full">volle 512 Kanäle</option></select></div>
+  <div class="row" style="grid-template-columns:auto 11em"><label for="rate">Rate</label><select id="rate"></select></div>
+  <p class="note">„Kurz“ sendet nur die nötigen Kanäle und erlaubt eine höhere Rate. „Volle 512 Kanäle“ nur wählen, wenn ein Gerät mit kurzen Paketen nicht zurechtkommt.</p>
+  <div class="acts"><button id="stest">Selbsttest</button></div>
+  <p class="note" id="stmsg"></p>
 
   <h3>Firmware-Update</h3>
   <input type="file" id="fw" accept=".bin" style="font-size:16px;margin-bottom:8px;width:100%">
@@ -182,6 +199,8 @@ progress{width:100%;height:10px;accent-color:var(--acc)}
   <div class="acts"><button id="reboot">Neu starten</button></div>
 </div></div>
 
+<div id="toast" role="status"></div>
+
 <script>
 {
 // ---------- state (mirrors the firmware's state message) ----------
@@ -190,10 +209,11 @@ const S = {
   spots: [[255,96,0,0],[255,0,60,40],[0,90,255,0],[255,140,40,120]],
   dims: [255,255,200,255],   // per-spot brightness, applied by the firmware
   scenes: [],
-  info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:40, ssid:'Heimnetz', addr:1, mode:'sta'}
+  info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:100, ssid:'Heimnetz', addr:1, mode:'sta', frame:'short', interval:10}
 };
 let sel = 0;            // selected spot index, or 'all'
-let ws = null, live = false, editScenes = false;
+let ws = null, live = false, demo = false, editScenes = false;
+const JH = {'Content-Type': 'application/json'};   // the node only accepts JSON posts
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -209,18 +229,32 @@ const mix = ([r,g,b,w], k = 1) => {
   const c = [r + w, g + w * .96, b + w * .88].map(v => Math.round(Math.min(255, v) * k));
   return `rgb(${c})`;
 };
+// 0..255 as percent; never shows 0 % while some light is still on
+const pct = v => (v > 0 ? Math.max(1, Math.round(v / 2.55)) : 0) + '%';
 const lvl = () => S.blackout ? 0 : S.master / 255;
 
 // ---------- rendering ----------
+// on-screen look of one spot: k is the share of light the lamp emits (0..1). Screens are
+// gamma-encoded, so k^(1/2.2) shows it at the same perceived brightness (1 % still glows
+// faintly instead of looking switched off). glow(kd) gives the halo size in px.
+function spotLook(s, k, glow) {
+  const on = (s[0] + s[1] + s[2] + s[3]) * k > 0, kd = Math.pow(k, 1 / 2.2);
+  return `--c:${on ? mix(s, kd) : '#060607'};--g:${on ? Math.round(glow(kd)) : 0}px`;
+}
 function renderBar() {
   $('bar').innerHTML = S.spots.map((s, i) => {
-    const k = lvl() * S.dims[i] / 255, on = (s[0] + s[1] + s[2] + s[3]) * k > 0;
-    const glow = on ? Math.round(10 + 26 * k) + 'px' : '0px';
     const isSel = sel === 'all' || sel === i;
-    return `<button class="pot${isSel ? ' sel' : ''}" data-i="${i}" aria-label="Spot ${i+1}" aria-pressed="${isSel}" style="--c:${mix(s, k)};--g:${glow}"><b></b><span>${i+1}</span></button>`;
+    return `<button class="pot${isSel ? ' sel' : ''}" data-i="${i}" aria-label="Spot ${i+1}" aria-pressed="${isSel}" style="${spotLook(s, lvl() * S.dims[i] / 255, kd => 10 + 26 * kd)}"><b></b><span>${i+1}</span></button>`;
   }).join('');
   $('all').setAttribute('aria-pressed', sel === 'all');
   $('flag').textContent = S.blackout ? 'Blackout' : S.strobe ? 'Strobe aktiv' : '';
+  markScene();
+}
+// frame the scene whose values the lamp shows right now
+const sameScene = sc => !S.blackout && sc.master === S.master && JSON.stringify(sc.spots) === JSON.stringify(S.spots)
+  && JSON.stringify(sc.dims || [255,255,255,255]) === JSON.stringify(S.dims);
+function markScene() {
+  document.querySelectorAll('#scenes .scene').forEach(b => { const sc = S.scenes[b.dataset.i]; b.classList.toggle('cur', !editScenes && !!sc && sameScene(sc)); });
 }
 function curColor() { return S.spots[sel === 'all' ? 0 : sel]; }
 // never move a slider under the user's finger while updates come back from the node
@@ -236,22 +270,25 @@ function renderEditor() {
   const c = curColor();
   CH.forEach(([k], j) => { setRange($('c' + k), c[j]); $('v' + k).textContent = c[j]; });
   const d = S.dims[sel === 'all' ? 0 : sel];
-  setRange($('dim'), d); $('dimv').textContent = Math.round(d / 2.55) + '%';
+  setRange($('dim'), d); $('dimv').textContent = pct(d);
   if (!picking) syncHS(c);
   renderPickers(c);
 }
 function renderTop() {
-  setRange($('master'), S.master); $('masterv').textContent = Math.round(S.master / 2.55) + '%';
+  setRange($('master'), S.master); $('masterv').textContent = pct(S.master);
   setRange($('strobe'), S.strobe); $('strobev').textContent = S.strobe ? S.strobe : 'aus';
   $('blackout').setAttribute('aria-pressed', S.blackout);
 }
 function renderScenes() {
-  $('scenes').innerHTML = S.scenes.length ? S.scenes.map((s, i) =>
-    `<button class="scene" data-i="${i}"><i style="--c:${mix(s.spots[0])}"></i>${esc(s.name)}<span class="x" aria-hidden="true">×</span></button>`).join('')
-    : '<p class="note">Noch keine Szenen gespeichert.</p>';
+  $('scenes').innerHTML = S.scenes.length ? S.scenes.map((s, i) => {
+    const dims = s.dims || [255,255,255,255];
+    const lamp = s.spots.map((sp, j) => `<i style="${spotLook(sp, s.master / 255 * dims[j] / 255, kd => 2 + 7 * kd)}"></i>`).join('');
+    return `<button class="scene" data-i="${i}"><span class="ml" aria-hidden="true">${lamp}</span><span class="nm">${esc(s.name)}</span><span class="x" aria-hidden="true">×</span></button>`;
+  }).join('') : '<p class="note">Noch keine Szenen gespeichert.</p>';
   $('scbox').classList.toggle('edit', editScenes);
   $('scedit').setAttribute('aria-pressed', editScenes);
   $('scnote').hidden = !editScenes;
+  markScene();
 }
 // the 18 DMX values the node currently sends
 function dmxFrame() {
@@ -259,28 +296,43 @@ function dmxFrame() {
   return [S.blackout ? 0 : S.master, ...S.spots.flatMap((s, i) => s.map(v => Math.round(v * k * S.dims[i] / 255))), S.blackout ? 0 : S.strobe];
 }
 function renderMon() {
-  const a = S.info.addr, f = dmxFrame(), cols = ['#ccc', ...Array(4).fill(CH.map(c => c[2])).flat(), '#ccc'];
+  const a = S.info.addr, f = live && S.dmx ? S.dmx : dmxFrame(), cols = ['#ccc', ...Array(4).fill(CH.map(c => c[2])).flat(), '#ccc'];
   $('addrnote').textContent = `Belegt die DMX-Kanäle ${a}–${a + 17}. An der Lampe: Adresse d.${String(a).padStart(3,'0')}, Modus 18ch.`;
   $('mon').innerHTML = f.map((v, i) => `<div><small>${a + i}</small>${v}<em style="--c:${cols[i]};--v:${v/255}"></em></div>`).join('');
 }
 function renderInfo() {
   const I = S.info, h = Math.floor(I.uptime / 3600), m = Math.floor(I.uptime % 3600 / 60);
-  const rows = [['Firmware', I.version], ['IP-Adresse', I.ip], ['WLAN', I.ssid || '–'], ['Signal', I.rssi + ' dBm'],
-    ['Temperatur', I.temp.toFixed(1).replace('.', ',') + ' °C'], ['Laufzeit', `${h} h ${m} min`], ['DMX-Rate', I.fps + ' Hz']];
-  $('info').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-  $('wifistate').textContent = I.mode === 'ap' ? 'Einrichtungs-WLAN „Pocket-DMX-Setup“ aktiv.' : `Verbunden mit „${I.ssid}“.`;
+  const rows = [['Firmware', I.version], ['IP-Adresse', I.ip], ['WLAN', I.ssid || '–'], ['Signal', I.rssi == null ? '–' : I.rssi + ' dBm'],
+    ['Temperatur', typeof I.temp === 'number' ? I.temp.toFixed(1).replace('.', ',') + ' °C' : null], ['Laufzeit', `${h} h ${m} min`], ['DMX-Rate', Math.round(I.fps) + ' Hz']];
+  $('info').innerHTML = rows.filter(r => r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+  $('wifistate').textContent = I.mode === 'ap' ? 'Einrichtungs-WLAN „Pocket-DMX-Setup“ aktiv. Bitte das Heimnetz wählen.'
+    : I.mode === 'apsta' ? `Heimnetz „${I.ssid}“ nicht erreichbar – Einrichtungs-WLAN zusätzlich aktiv.`
+    : `Verbunden mit „${I.ssid}“.`;
   if (document.activeElement !== $('addr')) $('addr').value = I.addr;
+  if (document.activeElement !== $('frame')) $('frame').value = I.frame;
+  if (document.activeElement !== $('rate')) renderRate(I.interval);
+}
+const RATES = [10, 20, 25, 33, 40];             // ms between two DMX frames
+function renderRate(ms) {
+  const opts = RATES.includes(ms) ? RATES : [...RATES, ms].sort((a, b) => a - b);
+  $('rate').innerHTML = opts.map(v => `<option value="${v}">${Math.round(1000 / v)} Hz${RATES.includes(v) ? '' : ' (begrenzt)'}</option>`).join('');
+  $('rate').value = ms;
 }
 function renderAll() { renderBar(); renderTop(); renderEditor(); renderScenes(); renderMon(); renderInfo(); }
 
 // ---------- colour pickers ----------
-// pickers work in hue (0..360) and saturation (0..1) at full value; brightness is the spot slider
-let uiH = 20, uiS = 1, uiT = .5, picking = false, tab = 'kreis';
+// pickers work in hue (0..360) and saturation (0..1); with automatic white the colour is at full value
+// (brightness is the spot slider), with manual white uiV (0..1) sets the strength of red/green/blue
+let uiH = 20, uiS = 1, uiV = 1, uiT = .5, picking = false, tab = 'kreis';
 try { tab = localStorage.getItem('pdmx-tab') || tab; $('auto').checked = localStorage.getItem('pdmx-auto') !== '0'; } catch (_) {}
 const hsv2rgb = (h, s) => [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); });
-function syncHS([r, g, b, w]) {                 // derive hue/saturation from the spot's RGBW
-  const ww = $('auto').checked ? w : 0;           // manual white is not part of the hue
+function syncHS(rgbw) {                         // derive hue/saturation (and colour strength) from the spot's RGBW
+  // the pickers already describe this colour: keep their exact values instead of re-deriving rounded ones
+  if (uiColor(rgbw[3]).every((v, i) => v === rgbw[i])) return;
+  const [r, g, b, w] = rgbw, auto = $('auto').checked;
+  const ww = auto ? w : 0;                        // manual white is not part of the hue
   const c = [r + ww, g + ww, b + ww].map(v => Math.min(255, v)), mx = Math.max(...c), mn = Math.min(...c);
+  if (!auto) uiV = mx / 255;
   if (!mx) return;
   uiS = (mx - mn) / mx;
   if (mx === mn) return;                         // grey: keep the last hue
@@ -309,12 +361,16 @@ function renderPickers(c) {
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.p === tab));
   const hsTab = ['kreis', 'flaeche', 'leisten'].includes(tab);
   $('autow').hidden = !hsTab;
-  $('wrow').hidden = !hsTab || $('auto').checked;
-  setRange($('wsl'), c[3]); $('wslv').textContent = c[3];
+  $('wrow').hidden = $('vrow').hidden = !hsTab || $('auto').checked;
+  setRange($('vsl'), Math.round(uiV * 255)); $('vslv').textContent = pct(uiV * 255);
+  $('vsl').style.setProperty('--t', `linear-gradient(90deg,#000,${col})`);
+  setRange($('wsl'), c[3]); $('wslv').textContent = pct(c[3]);
 }
-const pickHS = (key, w) => setColor(toRGBW(hsv2rgb(uiH, uiS), w), key);
+const uiColor = w => toRGBW(hsv2rgb(uiH, uiS).map(v => Math.round(v * ($('auto').checked ? 1 : uiV))), w);
+const pickHS = (key, w) => setColor(uiColor(w), key);
+const pickColour = key => { if (!$('auto').checked && !uiV) uiV = 1; pickHS(key); }; // choosing a colour makes it visible
 function dragPick(el, fn) {                      // pointer drag on wheel / area, without scrolling the page
-  const at = e => { const r = el.getBoundingClientRect(); fn(e.clientX - r.left, e.clientY - r.top, r.width, r.height); pickHS('pick'); };
+  const at = e => { const r = el.getBoundingClientRect(); fn(e.clientX - r.left, e.clientY - r.top, r.width, r.height); pickColour('pick'); };
   el.addEventListener('pointerdown', e => { e.preventDefault(); picking = true; el.setPointerCapture(e.pointerId); at(e); });
   el.addEventListener('pointermove', e => { if (picking) at(e); });
   ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, () => { picking = false; }));
@@ -326,11 +382,13 @@ dragPick($('wheel'), (x, y, w, h) => {
 dragPick($('area'), (x, y, w, h) => {
   uiH = Math.max(0, Math.min(359.9, x / w * 360)); uiS = Math.max(0, Math.min(1, 1 - y / h));
 });
-$('hue').oninput = e => { picking = true; uiH = +e.target.value; pickHS('pick'); picking = false; };
-$('sat').oninput = e => { picking = true; uiS = e.target.value / 100; pickHS('pick'); picking = false; };
+$('hue').oninput = e => { picking = true; uiH = +e.target.value; pickColour('pick'); picking = false; };
+$('sat').oninput = e => { picking = true; uiS = e.target.value / 100; pickColour('pick'); picking = false; };
+$('vsl').oninput = e => { picking = true; uiV = e.target.value / 255; pickHS('pick'); picking = false; };
 $('ct').oninput = e => { uiT = e.target.value / 100; setColor(ctMix(uiT), 'pick'); };
 $('auto').onchange = () => {                     // switching to manual white starts with white off
   try { localStorage.setItem('pdmx-auto', $('auto').checked ? '1' : '0'); } catch (_) {}
+  uiV = 1;
   pickHS(undefined, 0);
 };
 $('wsl').oninput = e => { const c = curColor().slice(); c[3] = +e.target.value; picking = true; setColor(c, 'pick'); picking = false; };
@@ -342,22 +400,54 @@ $('tabs').addEventListener('click', e => {
 
 // ---------- transport: WebSocket to the node, or a local simulation ----------
 const timers = {};
+// the node echoes every change to all phones; ignore echoes of what this phone is changing right now
+const recent = {};
+const touch = k => { recent[k] = Date.now(); };
+const fresh = k => Date.now() - (recent[k] || 0) < 400;
+function mark(m) {
+  // a scene load replaces everything: take the node's next state as it is
+  if (m.type === 'scene' && m.op === 'load') { for (const k in recent) delete recent[k]; return; }
+  if (m.type !== 'set') return;
+  if ('master' in m) touch('master');
+  if ('strobe' in m) touch('strobe');
+  const idx = m.spot === 'all' ? [0,1,2,3] : [m.spot];
+  if (m.rgbw) idx.forEach(i => touch('c' + i));
+  if ('dim' in m) idx.forEach(i => touch('d' + i));
+}
 function send(msg, key) {
+  mark(msg);
   // throttle slider traffic per control to ~20 messages/s; the last value always goes out
   if (key) {
     if (timers[key]) { timers[key].msg = msg; return; }
     timers[key] = {msg: null};
     setTimeout(() => { const t = timers[key]; delete timers[key]; if (t.msg) send(t.msg); }, 50);
   }
-  if (live && ws.readyState === 1) ws.send(JSON.stringify(msg));
-  else simulate(msg);
+  if (demo) simulate(msg);
+  else if (live && ws.readyState === 1) ws.send(JSON.stringify(msg));
+}
+let toastT, autoOpened = false;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000);
 }
 function apply(m) {          // server -> client
-  if (m.type === 'state') Object.assign(S, m);
-  if (m.type === 'info') Object.assign(S.info, m.info);
+  if (m.type === 'state') {
+    if ('master' in m && fresh('master')) m.master = S.master;
+    if ('strobe' in m && fresh('strobe')) m.strobe = S.strobe;
+    if (m.spots) m.spots = m.spots.map((s, i) => fresh('c' + i) ? S.spots[i] : s);
+    if (m.dims) m.dims = m.dims.map((d, i) => fresh('d' + i) ? S.dims[i] : d);
+    Object.assign(S, m);
+  }
+  if (m.type === 'info') {
+    Object.assign(S.info, m.info);
+    if (m.info.mode === 'ap' && !autoOpened) {   // setup WLAN: start with choosing the home network
+      autoOpened = true; open('setsheet'); loadNets(true);
+    }
+  }
+  if (m.type === 'error') toast(m.msg);
   renderAll();
 }
-function simulate(m) {       // what the firmware will do with a client message
+function simulate(m) {       // what the firmware does with a client message
   if (m.type === 'set') {
     if ('master' in m) S.master = m.master;
     if ('blackout' in m) S.blackout = m.blackout;
@@ -366,10 +456,19 @@ function simulate(m) {       // what the firmware will do with a client message
     if ('dim' in m) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.dims[i] = m.dim);
   } else if (m.type === 'scene') {
     const i = S.scenes.findIndex(s => s.name === m.name);
-    if (m.op === 'save') { const s = {name: m.name, master: S.master, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; i < 0 ? S.scenes.push(s) : S.scenes[i] = s; }
+    if (m.op === 'save') {
+      if (i < 0 && S.scenes.length >= 16) toast('Höchstens 16 Szenen. Bitte erst eine löschen.');
+      else { const s = {name: m.name, master: S.master, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; i < 0 ? S.scenes.push(s) : S.scenes[i] = s; }
+    }
     if (m.op === 'load' && i >= 0) { S.master = S.scenes[i].master; S.spots = S.scenes[i].spots.map(x => x.slice()); S.dims = (S.scenes[i].dims || [255,255,255,255]).slice(); S.blackout = false; }
     if (m.op === 'delete' && i >= 0) S.scenes.splice(i, 1);
-  } else if (m.type === 'config') S.info.addr = m.addr;
+  } else if (m.type === 'config') {
+    if ('addr' in m) S.info.addr = m.addr;
+    if ('frame' in m) S.info.frame = m.frame;
+    if ('interval' in m) S.info.interval = m.interval;
+    const lo = S.info.frame === 'full' ? 24 : 3;   // one frame plus 1 ms
+    S.info.interval = Math.min(1000, Math.max(lo, S.info.interval));
+  }
   renderAll();
 }
 function setConn(state) {
@@ -377,9 +476,10 @@ function setConn(state) {
   c.className = state;
   c.lastChild.textContent = state === 'ok' ? 'Verbunden' : state === 'off' ? 'Getrennt' : 'Demo';
   $('demo').hidden = state !== 'demo';
+  document.body.classList.toggle('off', state === 'off');
 }
 function startDemo() {
-  live = false; setConn('demo');
+  demo = true; live = false; setConn('demo');
   S.scenes = [
     {name: 'Warmweiß', master: 200, spots: Array(4).fill([255,110,10,220])},
     {name: 'Sonnenuntergang', master: 230, spots: [[255,40,0,0],[255,80,0,0],[255,0,40,0],[160,0,90,0]]},
@@ -390,11 +490,11 @@ function startDemo() {
 }
 function connect() {
   if (location.protocol !== 'http:') return startDemo();   // file:// or a preview host: no node behind it
-  let opened = false;
   ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { opened = live = true; setConn('ok'); };
+  ws.onopen = () => { live = true; setConn('ok'); };
   ws.onmessage = e => { try { apply(JSON.parse(e.data)); } catch (_) {} };
-  ws.onclose = () => { if (!opened) return startDemo(); live = false; setConn('off'); setTimeout(connect, 2000); };
+  // never fall back to the demo here: keep trying until the node answers again
+  ws.onclose = () => { live = false; setConn('off'); setTimeout(connect, 2000); };
 }
 
 // ---------- interactions ----------
@@ -434,6 +534,14 @@ $('gear').onclick = () => { renderMon(); renderInfo(); open('setsheet'); };
 $('setx').onclick = () => close('setsheet');
 document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e => { if (e.target === s) s.classList.remove('open'); }));
 $('addr').onchange = e => { const a = Math.max(1, Math.min(495, Math.round(+e.target.value) || 1)); e.target.value = a; send({type:'config', addr:a}); };
+$('frame').onchange = e => send({type:'config', frame: e.target.value});
+$('rate').onchange = e => send({type:'config', interval: +e.target.value});
+$('stest').onclick = async () => {
+  if (demo) return void ($('stmsg').textContent = 'Demo: Der Node würde jetzt sein eigenes DMX-Signal nachmessen.');
+  $('stmsg').textContent = 'Messe …';
+  try { const r = await (await fetch('/api/selftest', {method:'POST', headers:JH, body:'{}'})).json(); $('stmsg').textContent = r.msg; }
+  catch (_) { $('stmsg').textContent = 'Selbsttest nicht erreichbar.'; }
+};
 
 // WLAN setup (HTTP endpoints on the node; simulated in demo mode)
 let nets = [], pick = null;
@@ -442,22 +550,33 @@ function renderNets() {
   $('nets').innerHTML = nets.map((n, i) => `<button class="net" data-i="${i}" aria-pressed="${pick === i}"><span>${esc(n.ssid)}</span><span class="note">${bars(n.rssi)}</span></button>`).join('');
 }
 $('nets').addEventListener('click', e => { const b = e.target.closest('.net'); if (!b) return; pick = +b.dataset.i; renderNets(); $('wpass').focus(); });
-$('wscan').onclick = async () => {
-  $('wmsg').textContent = 'Suche Netzwerke …';
+async function loadNets(cached) {
+  $('wmsg').classList.remove('loud');
+  $('wmsg').textContent = cached ? '' : 'Suche Netzwerke …';
   try {
-    nets = live ? await (await fetch('/api/wifi/scan')).json()
-                : [{ssid:'Heimnetz', rssi:-52}, {ssid:'Heimnetz-Gast', rssi:-61}, {ssid:'Nachbar-WLAN', rssi:-80}];
-    $('wmsg').textContent = live ? '' : 'Beispielnetze (Demo).';
+    nets = !demo ? await (await fetch('/api/wifi/scan' + (cached ? '?cached=1' : ''))).json()
+                 : [{ssid:'Heimnetz', rssi:-52}, {ssid:'Heimnetz-Gast', rssi:-61}, {ssid:'Nachbar-WLAN', rssi:-80}];
+    pick = null;
+    $('wmsg').textContent = demo ? 'Beispielnetze (Demo).' : nets.length ? '' : 'Keine Netzwerke gefunden.';
   } catch (_) { $('wmsg').textContent = 'Suche fehlgeschlagen.'; }
   renderNets();
-};
+}
+$('wscan').onclick = () => loadNets(false);
 $('wjoin').onclick = async () => {
-  if (pick === null) return void ($('wmsg').textContent = 'Bitte zuerst ein Netzwerk wählen.');
-  const body = JSON.stringify({ssid: nets[pick].ssid, pass: $('wpass').value});
-  if (!live) return void ($('wmsg').textContent = `Demo: Der Node würde sich jetzt mit „${nets[pick].ssid}“ verbinden und neu starten.`);
-  try { await fetch('/api/wifi', {method:'POST', headers:{'Content-Type':'application/json'}, body});
-        $('wmsg').textContent = 'Gespeichert. Der Node verbindet sich neu – danach unter http://pocket-dmx.local erreichbar.'; }
-  catch (_) { $('wmsg').textContent = 'Speichern fehlgeschlagen.'; }
+  const msg = $('wmsg'), btn = $('wjoin'), scan = $('wscan');
+  const say = t => { msg.textContent = t; msg.classList.add('loud'); msg.scrollIntoView({block:'center', behavior:'smooth'}); };
+  if (document.activeElement) document.activeElement.blur();   // close the keyboard so the answer is visible
+  if (pick === null) return void say('Bitte zuerst ein Netzwerk wählen.');
+  const ssid = nets[pick].ssid;
+  const body = JSON.stringify({ssid, pass: $('wpass').value});
+  if (demo) return void say(`Demo: Der Node würde sich jetzt mit „${ssid}“ verbinden.`);
+  btn.disabled = scan.disabled = true; btn.textContent = 'Speichere …';
+  try {
+    const r = await (await fetch('/api/wifi', {method:'POST', headers:JH, body, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined})).json();
+    say(r.ok ? `Gespeichert. Der Node verbindet sich jetzt mit „${ssid}“. Danach das Handy wieder ins Heimnetz wechseln und http://pocket-dmx.local öffnen.`
+             : r.msg || 'Speichern fehlgeschlagen.');
+  } catch (_) { say('Keine Antwort vom Node. Bitte prüfen, ob er unter http://pocket-dmx.local erreichbar ist.'); }
+  finally { btn.disabled = scan.disabled = false; btn.textContent = 'Verbinden'; }
 };
 
 // firmware update (raw .bin upload with password; simulated in demo mode)
@@ -465,18 +584,18 @@ $('fwgo').onclick = () => {
   const f = $('fw').files[0], p = $('fwprog');
   if (!f) return void ($('fwmsg').textContent = 'Bitte eine Firmware-Datei (.bin) wählen.');
   p.hidden = false; p.value = 0; $('fwmsg').textContent = 'Lade hoch …';
-  if (!live) {
+  if (demo) {
     const t = setInterval(() => { p.value += 5; if (p.value >= 100) { clearInterval(t); $('fwmsg').textContent = 'Demo: Update geprüft. Der Node würde jetzt neu starten.'; } }, 80);
     return;
   }
   const x = new XMLHttpRequest();
   x.open('POST', '/api/ota'); x.setRequestHeader('X-Update-Password', $('fwpass').value);
   x.upload.onprogress = e => { if (e.lengthComputable) p.value = e.loaded / e.total * 100; };
-  x.onload = () => { $('fwmsg').textContent = x.status === 200 ? 'Update erfolgreich. Der Node startet neu.' : x.status === 401 ? 'Falsches Update-Passwort.' : 'Update fehlgeschlagen.'; };
+  x.onload = () => { $('fwmsg').textContent = x.status === 200 ? 'Update erfolgreich. Der Node startet neu.' : x.status === 401 ? 'Falsches Update-Passwort.' : x.status === 501 ? 'Update über WLAN kommt in einer späteren Version.' : 'Update fehlgeschlagen.'; };
   x.onerror = () => { $('fwmsg').textContent = 'Verbindung abgebrochen.'; };
   x.send(f);
 };
-$('reboot').onclick = () => { if (live) fetch('/api/reboot', {method:'POST'}); else $('fwmsg').textContent = 'Demo: Der Node würde jetzt neu starten.'; };
+$('reboot').onclick = () => { if (!demo) fetch('/api/reboot', {method:'POST', headers:JH, body:'{}'}).catch(() => {}); else $('fwmsg').textContent = 'Demo: Der Node würde jetzt neu starten.'; };
 
 renderAll();
 connect();
