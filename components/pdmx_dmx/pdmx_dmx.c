@@ -24,6 +24,7 @@
 #define DMX_TASK_PRIO   20
 #define DMX_TASK_CORE   1
 #define DMX_MIN_GAP_US  1204           /* E1.11: shortest allowed break-to-break time */
+#define DMX_SEND_GAP_US 1250    /* what the sender keeps: the minimum plus a margin */
 
 static const char *TAG = "dmx";
 
@@ -42,6 +43,7 @@ static void dmx_task(void *arg)
 {
     TickType_t wake = xTaskGetTickCount();
     s_tx[0] = 0x00;                         /* start code: dimmer data */
+    int64_t last_break = 0;                 /* start of the previous BREAK */
 
     for (;;) {
         taskENTER_CRITICAL(&s_lock);
@@ -51,6 +53,14 @@ static void dmx_task(void *arg)
 
         /* the previous frame must be completely on the line (last stop bit) */
         uart_wait_tx_done(DMX_UART, pdMS_TO_TICKS(50));
+
+        /* A late task (flash write, WiFi) restarts the raster at once; even then two BREAKs must
+         * not come closer than the standard allows (a short frame lasts only about 1 ms). */
+        int64_t since = esp_timer_get_time() - last_break;
+        if (since < DMX_SEND_GAP_US) {
+            esp_rom_delay_us((uint32_t)(DMX_SEND_GAP_US - since));
+        }
+        last_break = esp_timer_get_time();
 
         /* BREAK and MARK AFTER BREAK by inverting the idle line; interrupts can only make them longer */
         uart_set_line_inverse(DMX_UART, UART_SIGNAL_TXD_INV);
@@ -397,6 +407,35 @@ out:
     return err;
 }
 
+/* measure_timing() creates an RMT channel and therefore has to run on PDMX_RMT_CORE */
+typedef struct {
+    pdmx_selftest_t *r;
+    uint16_t interval_ms;
+    esp_err_t err;
+    SemaphoreHandle_t done;
+} timing_job_t;
+
+static void timing_task(void *arg)
+{
+    timing_job_t *j = arg;
+    j->err = measure_timing(j->r, j->interval_ms);
+    xSemaphoreGive(j->done);
+    vTaskDelete(NULL);
+}
+
+static esp_err_t measure_timing_pinned(pdmx_selftest_t *r, uint16_t interval_ms)
+{
+    timing_job_t j = {.r = r, .interval_ms = interval_ms, .err = ESP_FAIL, .done = xSemaphoreCreateBinary()};
+    ESP_RETURN_ON_FALSE(j.done, ESP_ERR_NO_MEM, TAG, "semaphore");
+    esp_err_t err = ESP_ERR_NO_MEM;
+    if (xTaskCreatePinnedToCore(timing_task, "dmxtest", 4096, &j, uxTaskPriorityGet(NULL), NULL, PDMX_RMT_CORE) == pdPASS) {
+        xSemaphoreTake(j.done, portMAX_DELAY);
+        err = j.err;
+    }
+    vSemaphoreDelete(j.done);
+    return err;
+}
+
 /* ---------- self-test ---------- */
 
 esp_err_t pdmx_dmx_selftest(pdmx_selftest_t *r)
@@ -410,7 +449,7 @@ esp_err_t pdmx_dmx_selftest(pdmx_selftest_t *r)
     taskEXIT_CRITICAL(&s_lock);
     r->slots = pdmx_frame_slots(&cfg);
 
-    esp_err_t err = measure_timing(r, cfg.interval_ms);
+    esp_err_t err = measure_timing_pinned(r, cfg.interval_ms);
     uint32_t gen = s_universe_gen;
     if (err == ESP_OK) {
         err = compare_data(r, r->slots, cfg.interval_ms);
@@ -430,6 +469,10 @@ esp_err_t pdmx_dmx_selftest(pdmx_selftest_t *r)
         snprintf(r->msg, sizeof(r->msg), "Selbsttest konnte nicht laufen (%s).", esp_err_to_name(err));
     } else if (r->break_us == 0) {
         snprintf(r->msg, sizeof(r->msg), "Kein DMX-Signal am Ausgang gemessen.");
+    } else if (r->data_ok && r->min_gap_us < DMX_MIN_GAP_US) {
+        snprintf(r->msg, sizeof(r->msg),
+                 "DMX-Signal fehlerhaft: Zwei Pakete kamen zu dicht hintereinander (%lu µs, erlaubt sind mindestens %d µs).",
+                 (unsigned long)r->min_gap_us, DMX_MIN_GAP_US);
     } else {
         snprintf(r->msg, sizeof(r->msg),
                  "%s: BREAK %lu µs, MAB %lu µs, Abstand %lu,%lu ms, %d von %d Paketen fehlerfrei. "

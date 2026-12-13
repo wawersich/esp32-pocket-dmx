@@ -204,6 +204,19 @@ static void test_parse_scene_and_config(void)
 
     TEST_ASSERT_NULL(parse("{\"type\":\"config\",\"frame\":\"full\"}", &m));
     TEST_ASSERT_FALSE(pdmx_dmx_cfg_apply(&c, &m));            /* unchanged */
+
+    /* white calibration: default 255,255,255, stored as given */
+    TEST_ASSERT_EQUAL_UINT8(255, c.white[1]);
+    TEST_ASSERT_NULL(parse("{\"type\":\"config\",\"white\":[150,172.4,300]}", &m));
+    TEST_ASSERT_TRUE(m.config.has_white && !m.config.has_addr);
+    TEST_ASSERT_TRUE(pdmx_dmx_cfg_apply(&c, &m));
+    const uint8_t want[3] = {150, 172, 255};
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, c.white, 3);
+    TEST_ASSERT_FALSE(pdmx_dmx_cfg_apply(&c, &m));            /* the same values again: unchanged */
+    TEST_ASSERT_EQUAL_UINT16(495, c.addr);                    /* other settings untouched */
+    TEST_ASSERT_NOT_NULL(parse("{\"type\":\"config\",\"white\":[1,2]}", &m));
+    TEST_ASSERT_NOT_NULL(parse("{\"type\":\"config\",\"white\":[1,2,\"x\"]}", &m));
+    TEST_ASSERT_NOT_NULL(parse("{\"type\":\"config\",\"white\":7}", &m));
 }
 
 static void test_scene_names(void)
@@ -307,6 +320,179 @@ static void test_scenes_limit(void)
     TEST_ASSERT_EQUAL_INT(5, pdmx_scene_save(&sc, "S5", &l));    /* overwriting still works */
 }
 
+static void list_names(const pdmx_scenes_t *sc, char *out)
+{
+    int order[PDMX_MAX_SCENES];
+    int n = pdmx_scene_order(sc, order);
+    out[0] = 0;
+    for (int k = 0; k < n; k++) {
+        strcat(out, sc->slot[order[k]].name);
+    }
+}
+
+static void test_scene_move(void)
+{
+    pdmx_scenes_t sc;
+    memset(&sc, 0, sizeof(sc));
+    pdmx_light_t l = sample_light();
+    char buf[64];
+    pdmx_scene_save(&sc, "A", &l);
+    pdmx_scene_save(&sc, "B", &l);
+    pdmx_scene_save(&sc, "C", &l);
+    pdmx_scene_save(&sc, "D", &l);
+    pdmx_scene_delete(&sc, "A");                 /* gap: seq 1..3 in slots 1..3 */
+    pdmx_scene_save(&sc, "E", &l);               /* slot 0, seq 4 */
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("BCDE", buf);
+
+    /* first move renumbers everything to 0..n-1 */
+    int32_t ch = pdmx_scene_move(&sc, "E", 0);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("EBCD", buf);
+    TEST_ASSERT_EQUAL_HEX32(1u << 0, ch);           /* only E (slot 0) got a new seq */
+
+    /* afterwards one step forward or back changes exactly two slots */
+    ch = pdmx_scene_move(&sc, "C", 1);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("ECBD", buf);
+    TEST_ASSERT_EQUAL_HEX32((1u << 1) | (1u << 2), ch);  /* B in slot 1, C in slot 2 */
+    ch = pdmx_scene_move(&sc, "C", 2);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("EBCD", buf);
+    TEST_ASSERT_EQUAL_HEX32((1u << 1) | (1u << 2), ch);
+
+    /* clamped targets, same place, unknown name */
+    pdmx_scene_move(&sc, "E", 99);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("BCDE", buf);
+    pdmx_scene_move(&sc, "D", -5);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("DBCE", buf);
+    TEST_ASSERT_EQUAL_HEX32(0, pdmx_scene_move(&sc, "D", 0));
+    TEST_ASSERT_EQUAL_INT32(-1, pdmx_scene_move(&sc, "X", 0));
+
+    /* equal seq (e.g. after a power cut while writing): ties go by slot index, move repairs them */
+    sc.slot[1].seq = sc.slot[3].seq = 7;          /* B (slot 1) and D (slot 3) */
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("CEBD", buf);       /* C=2, E=3, then B,D at 7 by slot */
+    pdmx_scene_move(&sc, "D", 2);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("CEDB", buf);
+    for (int i = 0; i < PDMX_MAX_SCENES; i++) {
+        for (int k = i + 1; k < PDMX_MAX_SCENES; k++) {
+            if (sc.slot[i].used && sc.slot[k].used) {
+                TEST_ASSERT_NOT_EQUAL(sc.slot[i].seq, sc.slot[k].seq);
+            }
+        }
+    }
+
+    /* the JSON list uses the same order, and the order survives a pack/unpack round trip */
+    char *js = pdmx_json_scenes(&sc);
+    cJSON *root = cJSON_Parse(js);
+    cJSON *list = cJSON_GetObjectItem(root, "scenes");
+    TEST_ASSERT_EQUAL_STRING("D", cJSON_GetObjectItem(cJSON_GetArrayItem(list, 2), "name")->valuestring);
+    cJSON_Delete(root);
+    free(js);
+    pdmx_scenes_t copy;
+    memset(&copy, 0, sizeof(copy));
+    for (int i = 0; i < PDMX_MAX_SCENES; i++) {
+        if (sc.slot[i].used) {
+            uint8_t blob[PDMX_SCENE_BLOB_MAX];
+            size_t n = pdmx_scene_pack(&sc.slot[i], blob, sizeof(blob));
+            TEST_ASSERT_TRUE(pdmx_scene_unpack(blob, n, &copy.slot[i]));
+        }
+    }
+    char buf2[64];
+    list_names(&copy, buf2);
+    TEST_ASSERT_EQUAL_STRING(buf, buf2);
+}
+
+static void test_parse_scene_move_and_values(void)
+{
+    pdmx_msg_t m;
+    TEST_ASSERT_NULL(parse("{\"type\":\"scene\",\"op\":\"move\",\"name\":\"A\",\"to\":3}", &m));
+    TEST_ASSERT_EQUAL(PDMX_SCENE_MOVE, m.scene.op);
+    TEST_ASSERT_TRUE(m.scene.has_to);
+    TEST_ASSERT_EQUAL_INT(3, m.scene.to);
+    TEST_ASSERT_FALSE(m.scene.has_values);
+    TEST_ASSERT_NULL(parse("{\"type\":\"scene\",\"op\":\"move\",\"name\":\"A\",\"to\":40}", &m));
+    TEST_ASSERT_EQUAL_INT(15, m.scene.to);                    /* clamped */
+
+    TEST_ASSERT_NULL(parse("{\"type\":\"scene\",\"op\":\"move\",\"name\":\"A\",\"to\":-3}", &m));
+    TEST_ASSERT_EQUAL_INT(0, m.scene.to);                     /* clamped */
+    TEST_ASSERT_NULL(parse("{\"type\":\"scene\",\"op\":\"move\",\"name\":\"A\",\"to\":2.6}", &m));
+    TEST_ASSERT_EQUAL_INT(3, m.scene.to);                     /* rounded */
+
+    TEST_ASSERT_NULL(parse("{\"type\":\"scene\",\"op\":\"save\",\"name\":\"A\"}", &m));
+    TEST_ASSERT_FALSE(m.scene.has_values || m.scene.has_to);
+
+    TEST_ASSERT_NULL(parse("{\"type\":\"scene\",\"op\":\"save\",\"name\":\"A\",\"to\":1,\"master\":200,"
+                           "\"spots\":[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16]],\"dims\":[255,128,0,1]}", &m));
+    TEST_ASSERT_TRUE(m.scene.has_values && m.scene.has_to);
+    TEST_ASSERT_EQUAL_UINT8(200, m.scene.master);
+    TEST_ASSERT_EQUAL_UINT8(12, m.scene.spots[2][3]);
+    TEST_ASSERT_EQUAL_UINT8(128, m.scene.dims[1]);
+
+    const char *bad[] = {
+        "{\"type\":\"scene\",\"op\":\"move\",\"name\":\"A\"}",                     /* move needs to */
+        "{\"type\":\"scene\",\"op\":\"move\",\"name\":\"A\",\"to\":\"x\"}",
+        "{\"type\":\"scene\",\"op\":\"load\",\"name\":\"A\",\"to\":1}",
+        "{\"type\":\"scene\",\"op\":\"delete\",\"name\":\"A\",\"to\":1}",
+        "{\"type\":\"scene\",\"op\":\"save\",\"name\":\"A\",\"master\":1}",       /* incomplete values */
+        "{\"type\":\"scene\",\"op\":\"save\",\"name\":\"A\",\"master\":1,\"spots\":[[1,2,3,4]],\"dims\":[1,2,3,4]}",
+        "{\"type\":\"scene\",\"op\":\"save\",\"name\":\"A\",\"master\":1,"
+        "\"spots\":[[1,2,3],[5,6,7,8],[9,10,11,12],[13,14,15,16]],\"dims\":[1,2,3,4]}",
+        "{\"type\":\"scene\",\"op\":\"delete\",\"name\":\"A\",\"master\":1,"
+        "\"spots\":[[1,2,3,4],[5,6,7,8],[9,10,11,12],[13,14,15,16]],\"dims\":[1,2,3,4]}",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        TEST_ASSERT_NOT_NULL_MESSAGE(parse(bad[i], &m), bad[i]);
+    }
+}
+
+static void test_scene_move_edges(void)
+{
+    pdmx_scenes_t sc;
+    memset(&sc, 0, sizeof(sc));
+    pdmx_light_t l = sample_light();
+    char name[8], buf[64];
+
+    /* a single scene: every move is a no-op */
+    pdmx_scene_save(&sc, "A", &l);
+    TEST_ASSERT_EQUAL_HEX32(0, pdmx_scene_move(&sc, "A", 5));
+    pdmx_scene_delete(&sc, "A");
+
+    /* all 16 slots used: the highest bit of the mask is still a slot, not an error */
+    for (int i = 0; i < PDMX_MAX_SCENES; i++) {
+        snprintf(name, sizeof(name), "%c", 'a' + i);
+        TEST_ASSERT_EQUAL_INT(i, pdmx_scene_save(&sc, name, &l));
+    }
+    int32_t ch = pdmx_scene_move(&sc, "p", 0);            /* last (slot 15) to the front */
+    TEST_ASSERT_TRUE(ch > 0);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFF, ch);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("pabcdefghijklmno", buf);
+    ch = pdmx_scene_move(&sc, "p", 15);
+    TEST_ASSERT_EQUAL_HEX32(0xFFFF, ch);
+    list_names(&sc, buf);
+    TEST_ASSERT_EQUAL_STRING("abcdefghijklmnop", buf);
+}
+
+/* A message of nested brackets must be refused by the parser's depth limit instead of
+ * recursing through all of them (the web server task has a small stack). */
+static void test_parse_deep_nesting(void)
+{
+    char deep[600];
+    memset(deep, '[', sizeof(deep) - 1);
+    deep[sizeof(deep) - 1] = 0;
+    pdmx_msg_t m;
+    TEST_ASSERT_NOT_NULL(parse(deep, &m));
+    TEST_ASSERT_NULL(cJSON_Parse("[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]"));   /* 17 levels: over the limit */
+    cJSON *ok = cJSON_Parse("[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]");            /* 16 levels */
+    TEST_ASSERT_NOT_NULL(ok);
+    cJSON_Delete(ok);
+}
+
 /* ---------- storage format ---------- */
 
 static void test_state_blob(void)
@@ -400,6 +586,7 @@ static void test_json_info_and_error(void)
     pdmx_info_t in = {.version = "0.1.0", .ip = "192.168.4.1", .has_rssi = false, .has_temp = true,
                       .temp = 43.46f, .uptime_s = 3720, .fps = 99.96f, .ssid = "Heim\"netz", .mode = "apsta"};
     pdmx_dmx_cfg_init(&in.cfg);
+    in.cfg.white[1] = 172;
     char *js = pdmx_json_info(&in);
     cJSON *root = cJSON_Parse(js);
     TEST_ASSERT_NOT_NULL(root);
@@ -411,6 +598,8 @@ static void test_json_info_and_error(void)
     TEST_ASSERT_EQUAL_STRING("apsta", cJSON_GetObjectItem(o, "mode")->valuestring);
     TEST_ASSERT_EQUAL_STRING("short", cJSON_GetObjectItem(o, "frame")->valuestring);
     TEST_ASSERT_EQUAL_INT(10, cJSON_GetObjectItem(o, "interval")->valueint);
+    TEST_ASSERT_EQUAL_INT(3, cJSON_GetArraySize(cJSON_GetObjectItem(o, "white")));
+    TEST_ASSERT_EQUAL_INT(172, cJSON_GetArrayItem(cJSON_GetObjectItem(o, "white"), 1)->valueint);
     TEST_ASSERT_EQUAL_INT(1, cJSON_GetObjectItem(o, "addr")->valueint);
     cJSON_Delete(root);
     free(js);
@@ -442,6 +631,10 @@ int main(void)
     RUN_TEST(test_apply_set);
     RUN_TEST(test_scenes_save_load_delete);
     RUN_TEST(test_scenes_limit);
+    RUN_TEST(test_scene_move);
+    RUN_TEST(test_parse_scene_move_and_values);
+    RUN_TEST(test_scene_move_edges);
+    RUN_TEST(test_parse_deep_nesting);
     RUN_TEST(test_state_blob);
     RUN_TEST(test_scene_blob);
     RUN_TEST(test_json_state);

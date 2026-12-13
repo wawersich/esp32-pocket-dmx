@@ -150,10 +150,54 @@ async def main():
     await a.send(json.dumps({"type": "scene", "op": "load", "name": "nicht da"}))
     e = await recv_until(a, lambda m: m["type"] == "error")
     check("load unknown scene -> error", e is not None, e and e.get("msg"))
-    await a.send(json.dumps({"type": "scene", "op": "delete", "name": "Testszene ä"}))
-    m = await recv_until(b, lambda m: m["type"] == "state" and "scenes" in m
-                         and not any(s["name"] == "Testszene ä" for s in m["scenes"]))
-    check("scene deleted", m is not None)
+    # save with explicit values, move, order
+    names = lambda m: [s["name"] for s in m["scenes"]]
+    has_list = lambda m: m["type"] == "state" and "scenes" in m
+    vals = {"master": 12, "spots": [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]], "dims": [255, 128, 0, 1]}
+    await a.send(json.dumps({"type": "scene", "op": "save", "name": "Testszene 2", "to": 0, **vals}))
+    m = await recv_until(b, lambda m: has_list(m) and "Testszene 2" in names(m))
+    s2 = m and next(s for s in m["scenes"] if s["name"] == "Testszene 2")
+    check("save with values and position", m is not None and names(m)[0] == "Testszene 2"
+          and all(s2[k] == v for k, v in vals.items()), m and names(m))
+    n = len(m["scenes"]) if m else 0
+    await a.send(json.dumps({"type": "scene", "op": "move", "name": "Testszene ä", "to": 0}))
+    m = await recv_until(b, lambda m: has_list(m) and names(m)[:2] == ["Testszene ä", "Testszene 2"])
+    check("move to front", m is not None)
+    await a.send(json.dumps({"type": "scene", "op": "move", "name": "Testszene ä", "to": 99}))
+    m = await recv_until(b, lambda m: has_list(m) and names(m)[-1] == "Testszene ä" and names(m)[0] == "Testszene 2")
+    check("move past the end is clamped", m is not None and len(m["scenes"]) == n)
+    await a.send(json.dumps({"type": "scene", "op": "move", "name": "nicht da", "to": 0}))
+    e = await recv_until(a, lambda m: m["type"] == "error")
+    check("move unknown scene -> error", e is not None, e and e.get("msg"))
+    await a.send(json.dumps({"type": "scene", "op": "save", "name": "x", "master": 1}))
+    e = await recv_until(a, lambda m: m["type"] == "error")
+    check("save with incomplete values -> error", e is not None, e and e.get("msg"))
+
+    # a rejected message is answered with an error and the scene list for the sender
+    await a.send('{"type":"scene","op":"save","name":"a\\tb"}')
+    got_err = got_list = False
+    end = time.monotonic() + 3
+    while time.monotonic() < end and not (got_err and got_list):
+        try:
+            m = json.loads(await asyncio.wait_for(a.recv(), 1))
+        except asyncio.TimeoutError:
+            continue
+        got_err = got_err or m["type"] == "error"
+        got_list = got_list or has_list(m)
+    check("rejected message -> error and scene list", got_err and got_list)
+
+    # white calibration: set, read back, restore
+    await a.send(json.dumps({"type": "config", "white": [1, 2, 3]}))
+    m = await recv_until(b, lambda m: m["type"] == "info" and m["info"].get("white") == [1, 2, 3])
+    check("white calibration stored and broadcast", m is not None)
+    await a.send(json.dumps({"type": "config", "white": info["white"]}))
+    m = await recv_until(b, lambda m: m["type"] == "info" and m["info"].get("white") == info["white"])
+    check("white calibration restored", m is not None, info["white"])
+
+    for nm in ("Testszene ä", "Testszene 2"):
+        await a.send(json.dumps({"type": "scene", "op": "delete", "name": nm}))
+    m = await recv_until(b, lambda m: has_list(m) and not any(x.startswith("Testszene") for x in names(m)))
+    check("scenes deleted", m is not None)
 
     # --- restore original light ---
     for i in range(4):

@@ -22,6 +22,12 @@ extern "C" {
 #define PDMX_ADDR_MAX          (PDMX_UNIVERSE - PDMX_FIXTURE_CHANNELS + 1)   /* 495 */
 
 #define PDMX_MAX_SCENES        16
+/*
+ * All RMT channels (RGB status LED, DMX self-test) share one interrupt, and ESP-IDF binds it to
+ * the core that created the first channel. Creating a channel on the other core fails with
+ * ESP_ERR_INVALID_STATE, so every RMT channel is created by a task pinned to this core.
+ */
+#define PDMX_RMT_CORE          0
 #define PDMX_SCENE_NAME_CHARS  24
 #define PDMX_SCENE_NAME_BYTES  96
 
@@ -52,6 +58,9 @@ typedef struct {
     uint16_t addr;                    /* 1..495 */
     pdmx_frame_mode_t frame;
     uint16_t interval_ms;             /* break-to-break time */
+    /* Lamp calibration, used by the page only: the mix of red, green and blue that looks like
+     * the white LEDs at full level. 255,255,255 = white LEDs as bright as all colours together. */
+    uint8_t white[3];
 } pdmx_dmx_cfg_t;
 
 /* ---------- light state and DMX values ---------- */
@@ -80,7 +89,7 @@ void pdmx_dmx_cfg_normalize(pdmx_dmx_cfg_t *cfg);
 /* ---------- client messages ---------- */
 
 typedef enum { PDMX_MSG_SET, PDMX_MSG_SCENE, PDMX_MSG_CONFIG } pdmx_msg_type_t;
-typedef enum { PDMX_SCENE_SAVE, PDMX_SCENE_LOAD, PDMX_SCENE_DELETE } pdmx_scene_op_t;
+typedef enum { PDMX_SCENE_SAVE, PDMX_SCENE_LOAD, PDMX_SCENE_DELETE, PDMX_SCENE_MOVE } pdmx_scene_op_t;
 
 typedef struct {
     pdmx_msg_type_t type;
@@ -94,9 +103,16 @@ typedef struct {
     struct {
         pdmx_scene_op_t op;
         char name[PDMX_SCENE_NAME_BYTES + 1];
+        bool has_values;              /* save: store these values instead of the current light */
+        uint8_t master;
+        uint8_t spots[PDMX_SPOTS][4];
+        uint8_t dims[PDMX_SPOTS];
+        bool has_to;                  /* save (optional) and move: target position, 0-based */
+        int to;
     } scene;
     struct {
-        bool has_addr, has_frame, has_interval;
+        bool has_addr, has_frame, has_interval, has_white;
+        uint8_t white[3];
         uint16_t addr;
         pdmx_frame_mode_t frame;
         uint16_t interval_ms;
@@ -122,7 +138,7 @@ bool pdmx_scene_name_valid(const char *name);
 
 typedef struct {
     bool used;
-    uint32_t seq;                     /* creation order, for listing */
+    uint32_t seq;                     /* list position: ascending seq, ties by slot index */
     char name[PDMX_SCENE_NAME_BYTES + 1];
     uint8_t master;
     uint8_t spots[PDMX_SPOTS][4];
@@ -140,6 +156,12 @@ int pdmx_scene_save(pdmx_scenes_t *sc, const char *name, const pdmx_light_t *l);
 bool pdmx_scene_load(const pdmx_scenes_t *sc, const char *name, pdmx_light_t *l);
 /* Returns the slot freed, or -1 if not found. */
 int pdmx_scene_delete(pdmx_scenes_t *sc, const char *name);
+/* Fill `order` with the used slots in list order; returns how many. */
+int pdmx_scene_order(const pdmx_scenes_t *sc, int order[PDMX_MAX_SCENES]);
+/* Move the scene to list position `to` (clamped) and renumber all seq values 0..n-1.
+ * Returns a bit mask of the slots whose stored data changed (0 = nothing to write),
+ * or -1 if the name is unknown. */
+int32_t pdmx_scene_move(pdmx_scenes_t *sc, const char *name, int to);
 
 /* ---------- storage format (NVS blobs) ---------- */
 

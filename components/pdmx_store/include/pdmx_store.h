@@ -39,6 +39,8 @@ void pdmx_store_flush(void);
 /* Scenes: one NVS key per slot. */
 void pdmx_store_load_scenes(pdmx_scenes_t *sc);
 esp_err_t pdmx_store_save_scene(const pdmx_scenes_t *sc, int slot);
+/* Write (or erase, if unused) every slot whose bit is set in `mask`, with one commit. */
+esp_err_t pdmx_store_save_scenes(const pdmx_scenes_t *sc, uint32_t mask);
 
 #ifdef __cplusplus
 }

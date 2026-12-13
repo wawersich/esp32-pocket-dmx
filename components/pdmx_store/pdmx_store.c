@@ -78,6 +78,11 @@ void pdmx_store_load_dmx_cfg(pdmx_dmx_cfg_t *cfg)
     if (nvs_get_u16(h, "frame_interval", &v16) == ESP_OK) {
         cfg->interval_ms = v16;
     }
+    uint8_t white[3];
+    size_t n = sizeof(white);
+    if (nvs_get_blob(h, "white_rgb", white, &n) == ESP_OK && n == sizeof(white)) {
+        memcpy(cfg->white, white, sizeof(white));
+    }
     nvs_close(h);
     pdmx_dmx_cfg_normalize(cfg);
 }
@@ -94,6 +99,9 @@ esp_err_t pdmx_store_save_dmx_cfg(const pdmx_dmx_cfg_t *cfg)
         }
         if (err == ESP_OK) {
             err = set_u16(h, "frame_interval", cfg->interval_ms);
+        }
+        if (err == ESP_OK) {
+            err = nvs_set_blob(h, "white_rgb", cfg->white, sizeof(cfg->white));
         }
         err = commit_close(h, err);
     }
@@ -274,27 +282,41 @@ esp_err_t pdmx_store_save_scene(const pdmx_scenes_t *sc, int slot)
     if (slot < 0 || slot >= PDMX_MAX_SCENES) {
         return ESP_ERR_INVALID_ARG;
     }
-    char key[8];
-    scene_key(slot, key);
+    return pdmx_store_save_scenes(sc, (uint32_t)1 << slot);
+}
+
+esp_err_t pdmx_store_save_scenes(const pdmx_scenes_t *sc, uint32_t mask)
+{
+    if (!mask) {
+        return ESP_OK;
+    }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     nvs_handle_t h;
     esp_err_t err = nvs_open(NS_SCENES, NVS_READWRITE, &h);
     if (err == ESP_OK) {
-        if (sc->slot[slot].used) {
-            uint8_t buf[PDMX_SCENE_BLOB_MAX];
-            size_t n = pdmx_scene_pack(&sc->slot[slot], buf, sizeof(buf));
-            err = n ? nvs_set_blob(h, key, buf, n) : ESP_ERR_INVALID_SIZE;
-        } else {
-            err = nvs_erase_key(h, key);
-            if (err == ESP_ERR_NVS_NOT_FOUND) {
-                err = ESP_OK;
+        /* a power cut in between can at worst mix up the order (equal seq), never lose a scene */
+        for (int slot = 0; slot < PDMX_MAX_SCENES && err == ESP_OK; slot++) {
+            if (!(mask & ((uint32_t)1 << slot))) {
+                continue;
+            }
+            char key[8];
+            scene_key(slot, key);
+            if (sc->slot[slot].used) {
+                uint8_t buf[PDMX_SCENE_BLOB_MAX];
+                size_t n = pdmx_scene_pack(&sc->slot[slot], buf, sizeof(buf));
+                err = n ? nvs_set_blob(h, key, buf, n) : ESP_ERR_INVALID_SIZE;
+            } else {
+                err = nvs_erase_key(h, key);
+                if (err == ESP_ERR_NVS_NOT_FOUND) {
+                    err = ESP_OK;
+                }
             }
         }
         err = commit_close(h, err);
     }
     xSemaphoreGive(s_mutex);
     if (err != ESP_OK) {
-        ESP_LOGE(TAG, "saving scene %s failed: %s", key, esp_err_to_name(err));
+        ESP_LOGE(TAG, "saving scenes (mask 0x%04lx) failed: %s", (unsigned long)mask, esp_err_to_name(err));
     }
     return err;
 }

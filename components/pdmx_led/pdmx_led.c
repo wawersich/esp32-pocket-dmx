@@ -1,5 +1,7 @@
 #include "pdmx_led.h"
 
+#include "pdmx_core.h"
+
 #include <stdbool.h>
 
 #include "driver/gpio.h"
@@ -67,6 +69,11 @@ static void rgb_set(uint8_t r, uint8_t g, uint8_t b)
 
 static void led_task(void *arg)
 {
+    /* this task is pinned to PDMX_RMT_CORE, see there */
+    if (rgb_init() != ESP_OK) {
+        ESP_LOGW(TAG, "RGB LED not available");
+        s_rgb_chan = NULL;
+    }
     /* hardware check for the RGB LED: red, green, blue for one second each */
     static const uint8_t test[3][3] = {{40, 0, 0}, {0, 40, 0}, {0, 0, 40}};
     for (int i = 0; i < 3; i++) {
@@ -92,11 +99,8 @@ esp_err_t pdmx_led_start(void)
     gpio_config_t c = {.pin_bit_mask = 1ULL << LED_GPIO, .mode = GPIO_MODE_OUTPUT};
     ESP_RETURN_ON_ERROR(gpio_config(&c), TAG, "gpio");
     gpio_set_level(LED_GPIO, 1);
-    if (rgb_init() != ESP_OK) {
-        ESP_LOGW(TAG, "RGB LED not available");
-        s_rgb_chan = NULL;
-    }
-    ESP_RETURN_ON_FALSE(xTaskCreate(led_task, "led", 2048, NULL, 2, NULL) == pdPASS, ESP_ERR_NO_MEM, TAG, "task");
+    ESP_RETURN_ON_FALSE(xTaskCreatePinnedToCore(led_task, "led", 3072, NULL, 2, NULL, PDMX_RMT_CORE) == pdPASS,
+                        ESP_ERR_NO_MEM, TAG, "task");
     return ESP_OK;
 }
 

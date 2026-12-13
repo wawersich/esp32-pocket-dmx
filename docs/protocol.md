@@ -42,7 +42,8 @@ operation. The page merges it into its state, like the light state above.
 {"type":"state","scenes":[{"name":"Warm","master":200,"spots":[[...],[...],[...],[...]],"dims":[255,255,255,255]}]}
 ```
 
-Scenes are listed in the order they were first saved.
+Scenes are listed in their stored order: new scenes are appended, `move` changes the
+order. The order survives a restart.
 
 ### `info`
 
@@ -52,7 +53,7 @@ message.
 ```json
 {"type":"info","info":{"version":"0.1.0","ip":"192.168.178.57","rssi":-58,
  "temp":43.5,"uptime":3720,"fps":100.0,"ssid":"Heimnetz","addr":1,
- "mode":"sta","frame":"short","interval":10}}
+ "mode":"sta","frame":"short","interval":10,"white":[255,255,255]}}
 ```
 
 | Field      | Meaning                                                                 |
@@ -65,6 +66,7 @@ message.
 | `fps`      | measured DMX frames per second                                          |
 | `ssid`     | configured home network, `""` if none                                   |
 | `addr`     | DMX start address (1-495)                                               |
+| `white`    | lamp calibration `[R,G,B]`, see `config`                                |
 | `mode`     | `sta` = home network only, `ap` = setup WLAN only (no home network configured), `apsta` = home network configured but not reachable, setup WLAN on as well |
 | `frame`    | `short` = only as many slots as needed, `full` = always 512 slots       |
 | `interval` | time between two DMX frames in ms                                       |
@@ -103,11 +105,23 @@ Numbers are rounded and clamped to 0-255. Wrong types are rejected with an
 {"type":"scene","op":"save","name":"Party"}
 {"type":"scene","op":"load","name":"Party"}
 {"type":"scene","op":"delete","name":"Party"}
+{"type":"scene","op":"move","name":"Party","to":0}
+{"type":"scene","op":"save","name":"Party","master":200,"spots":[[r,g,b,w],[...],[...],[...]],"dims":[255,255,255,255],"to":2}
 ```
 
 - `save` stores `master`, `spots` and `dims` (not blackout, not strobe). An
   existing scene with the same name is overwritten and keeps its position.
+- `save` with `master`, `spots` and `dims` stores these values instead of the
+  current light (the page uses it to undo an overwrite or a delete). All three
+  must be present, or none. With `to`, the scene is also moved to that position.
+- `move` puts the scene at list position `to` (0-based, clamped to the end of
+  the list). An unknown name is an error. `to` with `load` or `delete` is an
+  error, too.
 - `load` restores those values and ends a blackout. Strobe is left as it is.
+- The scene list is sent to all clients after every scene message that could be
+  parsed, also after an error. After any message that is rejected before that
+  (malformed, invalid name), the sender alone gets the scene list. So every
+  scene message is answered with exactly one scene list.
 - At most 16 scenes. Names: 1-24 characters, at most 96 bytes of UTF-8, no
   control characters, not only spaces. Invalid names are rejected, never
   shortened.
@@ -117,7 +131,7 @@ Numbers are rounded and clamped to 0-255. Wrong types are rejected with an
 Any combination of:
 
 ```json
-{"type":"config","addr":1,"frame":"short","interval":10}
+{"type":"config","addr":1,"frame":"short","interval":10,"white":[150,172,134]}
 ```
 
 - `addr`: 1-495, rounded and clamped.
@@ -125,6 +139,10 @@ Any combination of:
 - `interval`: ms between frames, clamped to 1000 at most and at least the
   length of one frame plus 1 ms (short frame at address 1: 3 ms; 512 slots:
   24 ms).
+- `white`: lamp calibration, three values 0-255: the mix of red, green and blue
+  that looks like the white LEDs at full level. The node only stores it; the
+  page uses it to move the pale part of a colour to the white LEDs without
+  changing brightness or tint. Default `[255,255,255]`.
 
 The answer is an `info` message to all clients.
 
@@ -143,7 +161,7 @@ Self-test result:
 
 ```json
 {"ok":true,"frames":5,"mismatches":0,"break_us":178,"mab_us":17,
- "interval_us":10002,"slots":18,"msg":"…"}
+ "interval_us":10002,"min_gap_us":9880,"slots":18,"msg":"…"}
 ```
 
 The self-test reads the node's own DMX output back at the chip pin. It proves

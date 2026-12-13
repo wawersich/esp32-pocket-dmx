@@ -29,7 +29,8 @@ target_include_directories(pdmx_core_tests PRIVATE
     ${REPO}/components/pdmx_core/include ${UNITY_DIR} ${CJSON_DIR})
 target_compile_options(pdmx_core_tests PRIVATE -Wall -Wextra -Werror -std=gnu17 -g -fsanitize=address,undefined)
 target_link_options(pdmx_core_tests PRIVATE -fsanitize=address,undefined)
-target_compile_definitions(pdmx_core_tests PRIVATE UNITY_INCLUDE_DOUBLE)
+# same limit as the firmware (sdkconfig.defaults)
+target_compile_definitions(pdmx_core_tests PRIVATE UNITY_INCLUDE_DOUBLE CJSON_NESTING_LIMIT=16)
 target_link_libraries(pdmx_core_tests m)
 # cJSON and Unity are third-party: build them without our strict warnings
 set_source_files_properties(${UNITY_DIR}/unity.c ${CJSON_DIR}/cJSON.c PROPERTIES COMPILE_OPTIONS "-w")

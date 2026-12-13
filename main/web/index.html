@@ -63,12 +63,25 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 #scenes .note{grid-column:1/-1;margin:0}
 .scene{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px 9px;min-height:84px;font-size:14px;line-height:1.2}
 .scene.cur{border-color:var(--ink)}
-.edit .scene{border-color:#5a2618}
+#scbox .acts{position:relative}
+#scbox .acts button{flex:1 1 150px;padding:6px 12px;line-height:1.2}
+.scene{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#sctrash{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:10px;border-radius:12px;border:2px dashed #a8402a;background:#2a1510;color:#ffb39d;font-weight:650}
+#sctrash[hidden]{display:none}
+#sctrash.over{background:var(--hot);border-color:var(--hot);color:#111}
+.scene.gone{opacity:.45}
+body.undo main{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+#undo{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(92vw,520px);z-index:4;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:14px;background:#2a2c33;border:1px solid #3a3c44;box-shadow:0 8px 24px #000a}
+#undo[hidden]{display:none}
+body.undo #toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+#undo span{flex:1;overflow-wrap:anywhere}
+#undo button{background:var(--ink);color:#111;border-color:var(--ink);font-weight:650}
+.scene.drag{z-index:2;cursor:grabbing;border-color:var(--ink);background:#2b2d35;box-shadow:0 10px 24px #000c}
+.scene.shift{transition:transform .15s}
+button:disabled{opacity:.35}
 .ml{display:flex;gap:5px;padding:6px 7px;border-radius:9px;background:linear-gradient(#34363e,#16171b);box-shadow:inset 0 1px 0 #4a4c55}
 .ml i{width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 1.5px #0c0c0e,0 0 var(--g) var(--c)}
 .scene .nm{text-align:center;overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.scene .x{display:none;position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;background:var(--hot);color:#111;font-size:15px;font-weight:700;line-height:22px;text-align:center}
-.edit .scene .x{display:block}
 @media (max-width:359px){.scene{font-size:13px;padding:10px 4px 9px}.ml{gap:3px;padding:5px}.ml i{width:11px;height:11px}}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 input[type=text],input[type=password],input[type=number]{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
@@ -90,6 +103,7 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-n
 #mon em{display:block;height:4px;margin-top:4px;border-radius:2px;background:var(--c,#888);transform-origin:left;transform:scaleX(var(--v,0))}
 .tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:4px 0 12px}
 .tabs button{padding:0 2px;font-size:14px;border-radius:10px}
+@media (max-width:380px){.tabs button{padding:0;font-size:13px;letter-spacing:-.2px}}
 .pane{display:none}.pane.on{display:block}
 .pick{position:relative;touch-action:none;cursor:crosshair}
 #wheel{width:min(100%,230px);aspect-ratio:1;margin:4px auto 8px;border-radius:50%;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
@@ -104,6 +118,8 @@ select{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1p
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:min(92vw,520px);background:#3a1a12;color:#ffd2c4;border:1px solid #7a3020;border-radius:12px;padding:10px 14px;font-size:14px;z-index:9;display:none}
 #toast.on{display:block}
 body.off #stage,body.off main section{opacity:.5}
+/* blackout: everything but the blackout button is greyed out and cannot be used */
+body.bo header,body.bo #bar,body.bo #all,body.bo main section,body.bo #undo{opacity:.3;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -119,7 +135,7 @@ body.off #stage,body.off main section{opacity:.5}
 <div id="stage">
   <div id="flag"></div>
   <div id="bar"></div>
-  <div id="selrow"><button id="all" aria-pressed="false">Alle Spots</button><button id="blackout" aria-pressed="false">Blackout</button></div>
+  <div id="selrow"><button id="all" aria-pressed="false">Alle Spots gleich</button><button id="blackout" aria-pressed="false">Blackout</button></div>
 </div>
 
 <section>
@@ -154,16 +170,18 @@ body.off #stage,body.off main section{opacity:.5}
 <section id="scbox">
   <h2>Szenen</h2>
   <div id="scenes"></div>
-  <div class="acts"><button id="scsave">Szene speichern</button><button id="scedit" aria-pressed="false">Bearbeiten</button></div>
-  <div class="note" id="scnote" hidden>Antippen zum Löschen.</div>
+  <div class="acts"><button id="scsave">Als neue Szene speichern</button><button id="scover">Szene überschreiben</button>
+    <div id="sctrash" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Zum Löschen hierher ziehen</div></div>
 </section>
 </main>
 
+<div id="undo" role="status" hidden><span id="undotext"></span><button id="undobtn">Rückgängig</button></div>
+
 <div class="sheet" id="savesheet"><div>
-  <div class="shead"><h2>Szene speichern</h2><button id="savex">Abbrechen</button></div>
+  <div class="shead"><h2>Neue Szene</h2><button id="savex">Abbrechen</button></div>
   <label for="scname" class="note">Name</label>
   <input type="text" id="scname" maxlength="24" autocomplete="off">
-  <p class="note" id="scwarn" hidden>Eine Szene mit diesem Namen gibt es schon. Speichern überschreibt sie.</p>
+  <p class="note" id="scwarn" hidden>Eine Szene mit diesem Namen gibt es schon.</p>
   <div class="acts"><button id="saveok" aria-pressed="true">Speichern</button></div>
 </div></div>
 
@@ -187,6 +205,16 @@ body.off #stage,body.off main section{opacity:.5}
   <div class="acts"><button id="stest">Selbsttest</button></div>
   <p class="note" id="stmsg"></p>
 
+  <h3>Weiß-LEDs abgleichen</h3>
+  <p class="note">Die weißen LEDs sind meist dunkler als Rot, Grün und Blau zusammen und haben einen eigenen Farbton. Stell hier die Mischung ein, die so aussieht wie die voll aufgedrehten weißen LEDs. Dann bleibt eine Farbe gleich hell, wenn „Weiß-LEDs für blasse Farben nutzen“ an ist.</p>
+  <div class="row"><label for="calR">Rot</label><input type="range" id="calR" data-c="0" min="0" max="255" style="--t:linear-gradient(90deg,#000,#ff2a2a)"><output id="calRv"></output></div>
+  <div class="row"><label for="calG">Grün</label><input type="range" id="calG" data-c="1" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2aff5a)"><output id="calGv"></output></div>
+  <div class="row"><label for="calB">Blau</label><input type="range" id="calB" data-c="2" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2a6bff)"><output id="calBv"></output></div>
+  <div class="row"><label for="calH">Helligkeit</label><input type="range" id="calH" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="calHv"></output></div>
+  <div class="acts"><button id="calshow" aria-pressed="false">Vergleich an der Lampe zeigen</button><button id="calsave">Speichern</button></div>
+  <p class="note" id="calmsg" hidden></p>
+  <p class="note" id="calnote" hidden>Spot 1 und 2 zeigen jetzt die weißen LEDs, Spot 3 und 4 die Mischung. Regler bewegen, bis beide Seiten gleich aussehen. Danach den Vergleich wieder ausschalten.</p>
+
   <h3>Firmware-Update</h3>
   <input type="file" id="fw" accept=".bin" style="font-size:16px;margin-bottom:8px;width:100%">
   <label for="fwpass" class="note">Update-Passwort</label><input type="password" id="fwpass" autocomplete="off">
@@ -209,10 +237,10 @@ const S = {
   spots: [[255,96,0,0],[255,0,60,40],[0,90,255,0],[255,140,40,120]],
   dims: [255,255,200,255],   // per-spot brightness, applied by the firmware
   scenes: [],
-  info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:100, ssid:'Heimnetz', addr:1, mode:'sta', frame:'short', interval:10}
+  info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:100, ssid:'Heimnetz', addr:1, mode:'sta', frame:'short', interval:10, white:[255,255,255]}
 };
 let sel = 0;            // selected spot index, or 'all'
-let ws = null, live = false, demo = false, editScenes = false;
+let ws = null, live = false, demo = false;
 const JH = {'Content-Type': 'application/json'};   // the node only accepts JSON posts
 
 const $ = id => document.getElementById(id);
@@ -241,20 +269,55 @@ function spotLook(s, k, glow) {
   const on = (s[0] + s[1] + s[2] + s[3]) * k > 0, kd = Math.pow(k, 1 / 2.2);
   return `--c:${on ? mix(s, kd) : '#060607'};--g:${on ? Math.round(glow(kd)) : 0}px`;
 }
+// replace an element's content only if it changed: a re-render must not take the focus away or
+// swallow a click that is in progress
+function setHTML(el, html) { if (el._html !== html) { el.innerHTML = html; el._html = html; } }
 function renderBar() {
-  $('bar').innerHTML = S.spots.map((s, i) => {
+  // "Alle Spots gleich" only holds while the spots are equal (a loaded scene may differ)
+  if (sel === 'all' && !S.spots.every((x, i) => S.dims[i] === S.dims[0] && x.every((v, j) => v === S.spots[0][j]))) sel = 0;
+  setHTML($('bar'), S.spots.map((s, i) => {
     const isSel = sel === 'all' || sel === i;
     return `<button class="pot${isSel ? ' sel' : ''}" data-i="${i}" aria-label="Spot ${i+1}" aria-pressed="${isSel}" style="${spotLook(s, lvl() * S.dims[i] / 255, kd => 10 + 26 * kd)}"><b></b><span>${i+1}</span></button>`;
-  }).join('');
+  }).join(''));
   $('all').setAttribute('aria-pressed', sel === 'all');
-  $('flag').textContent = S.blackout ? 'Blackout' : S.strobe ? 'Strobe aktiv' : '';
+  $('flag').textContent = S.strobe && !S.blackout ? 'Strobe aktiv' : '';   // blackout shows on its button
   markScene();
 }
-// frame the scene whose values the lamp shows right now
-const sameScene = sc => !S.blackout && sc.master === S.master && JSON.stringify(sc.spots) === JSON.stringify(S.spots)
+// Scenes store master, colours and spot brightness; blackout and strobe are not part of a scene.
+const sameScene = sc => sc.master === S.master && JSON.stringify(sc.spots) === JSON.stringify(S.spots)
   && JSON.stringify(sc.dims || [255,255,255,255]) === JSON.stringify(S.dims);
+const sceneBy = n => S.scenes.find(s => s.name === n);
+const sceneVals = s => ({master: s.master, spots: s.spots.map(x => x.slice()), dims: (s.dims || [255,255,255,255]).slice()});
+// curScene: the scene loaded or saved last (only this phone knows it)
+let curScene = null, undo = null, undoT, dragS = null, noClick = false;
+try { curScene = localStorage.getItem('pdmx-scene'); } catch (_) {}
+function setCur(n) { curScene = n || null; try { n ? localStorage.setItem('pdmx-scene', n) : localStorage.removeItem('pdmx-scene'); } catch (_) {} }
+// only the last scene action can be undone, for 15 s; `msg` is what restores the old state
+// `after`/`prev`: the current scene the action set and the one before it (undefined = untouched)
+function setUndo(text, msg, after, prev) {
+  clearTimeout(undoT);
+  undo = text ? {text, msg, after, prev} : null;
+  if (undo) undoT = setTimeout(() => { undo = null; renderSceneUi(); }, 15000);
+}
+// One tile is framed: the loaded scene, i.e. the one loaded or saved last on this phone (it stays
+// framed while the light is changed; "Szene überschreiben" writes to it). If this phone knows
+// none, the first scene that equals the light is framed.
 function markScene() {
-  document.querySelectorAll('#scenes .scene').forEach(b => { const sc = S.scenes[b.dataset.i]; b.classList.toggle('cur', !editScenes && !!sc && sameScene(sc)); });
+  let k = S.scenes.findIndex(s => s.name === curScene);
+  if (k < 0) k = S.scenes.findIndex(sameScene);
+  document.querySelectorAll('#scenes .scene').forEach(b => {
+    const i = +b.dataset.i, sc = S.scenes[i]; if (!sc) return;
+    const cur = i === k && (sc.name === curScene || sameScene(sc));
+    b.classList.toggle('cur', cur);
+    cur ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
+  });
+  renderSceneUi();
+}
+// buttons and the undo bar around the tiles
+function renderSceneUi() {
+  $('scover').disabled = !(curScene && sceneBy(curScene));   // needs a loaded scene
+  $('undo').hidden = !undo; $('undotext').textContent = undo ? undo.text : '';
+  document.body.classList.toggle('undo', !!undo);
 }
 function curColor() { return S.spots[sel === 'all' ? 0 : sel]; }
 // never move a slider under the user's finger while updates come back from the node
@@ -278,16 +341,17 @@ function renderTop() {
   setRange($('master'), S.master); $('masterv').textContent = pct(S.master);
   setRange($('strobe'), S.strobe); $('strobev').textContent = S.strobe ? S.strobe : 'aus';
   $('blackout').setAttribute('aria-pressed', S.blackout);
+  document.body.classList.toggle('bo', !!S.blackout);
+  if (S.blackout && dragS) dragEnd({pointerId: dragS.id, type: 'pointercancel'});
+  document.querySelectorAll('header, #bar, #all, main section, #undo').forEach(el => { el.inert = !!S.blackout; });
 }
 function renderScenes() {
-  $('scenes').innerHTML = S.scenes.length ? S.scenes.map((s, i) => {
+  if (dragS) { dragS.stale = true; return; }     // never replace a tile under the finger
+  setHTML($('scenes'), S.scenes.length ? S.scenes.map((s, i) => {
     const dims = s.dims || [255,255,255,255];
     const lamp = s.spots.map((sp, j) => `<i style="${spotLook(sp, s.master / 255 * dims[j] / 255, kd => 2 + 7 * kd)}"></i>`).join('');
-    return `<button class="scene" data-i="${i}"><span class="ml" aria-hidden="true">${lamp}</span><span class="nm">${esc(s.name)}</span><span class="x" aria-hidden="true">×</span></button>`;
-  }).join('') : '<p class="note">Noch keine Szenen gespeichert.</p>';
-  $('scbox').classList.toggle('edit', editScenes);
-  $('scedit').setAttribute('aria-pressed', editScenes);
-  $('scnote').hidden = !editScenes;
+    return `<button class="scene" data-i="${i}"><span class="ml" aria-hidden="true">${lamp}</span><span class="nm">${esc(s.name)}</span></button>`;
+  }).join('') : '<p class="note">Noch keine Szenen gespeichert.</p>');
   markScene();
 }
 // the 18 DMX values the node currently sends
@@ -311,6 +375,7 @@ function renderInfo() {
   if (document.activeElement !== $('addr')) $('addr').value = I.addr;
   if (document.activeElement !== $('frame')) $('frame').value = I.frame;
   if (document.activeElement !== $('rate')) renderRate(I.interval);
+  renderCal();
 }
 const RATES = [10, 20, 25, 33, 40];             // ms between two DMX frames
 function renderRate(ms) {
@@ -326,12 +391,15 @@ function renderAll() { renderBar(); renderTop(); renderEditor(); renderScenes();
 let uiH = 20, uiS = 1, uiV = 1, uiT = .5, picking = false, tab = 'kreis';
 try { tab = localStorage.getItem('pdmx-tab') || tab; $('auto').checked = localStorage.getItem('pdmx-auto') !== '0'; } catch (_) {}
 const hsv2rgb = (h, s) => [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); });
+// lamp calibration: one step of white looks like this much red, green and blue (see settings)
+const whiteK = () => (S.info.white || [255,255,255]).map(v => v / 255);
 function syncHS(rgbw) {                         // derive hue/saturation (and colour strength) from the spot's RGBW
   // the pickers already describe this colour: keep their exact values instead of re-deriving rounded ones
   if (uiColor(rgbw[3]).every((v, i) => v === rgbw[i])) return;
   const [r, g, b, w] = rgbw, auto = $('auto').checked;
-  const ww = auto ? w : 0;                        // manual white is not part of the hue
-  const c = [r + ww, g + ww, b + ww].map(v => Math.min(255, v)), mx = Math.max(...c), mn = Math.min(...c);
+  const ww = auto ? w : 0, k = whiteK();          // manual white is not part of the hue
+  const raw = [r + ww * k[0], g + ww * k[1], b + ww * k[2]], top = Math.max(255, ...raw);
+  const c = raw.map(v => v * 255 / top), mx = Math.max(...c), mn = Math.min(...c);   // brighter than full: same hue, scaled down
   if (!auto) uiV = mx / 255;
   if (!mx) return;
   uiS = (mx - mn) / mx;
@@ -339,9 +407,12 @@ function syncHS(rgbw) {                         // derive hue/saturation (and co
   const d = mx - mn, [R, G, B] = c;
   uiH = (mx === R ? ((G - B) / d + 6) % 6 : mx === G ? (B - R) / d + 2 : (R - G) / d + 4) * 60;
 }
-const toRGBW = ([r, g, b], w = curColor()[3]) => { // move the common part of R, G and B to the white LEDs
-  if (!$('auto').checked) return [r, g, b, w];     // white comes from its own slider
-  const m = Math.min(r, g, b); return [r - m, g - m, b - m, m];
+// Move the pale part of a colour to the white LEDs: as much white as the colour can take, and
+// red, green and blue reduced by exactly what that white adds (calibrated), so nothing gets darker.
+const toRGBW = (rgb, w = curColor()[3]) => {
+  if (!$('auto').checked) return [...rgb, w];      // white comes from its own slider
+  const k = whiteK(), ww = k.some(x => x > 0) ? Math.round(Math.min(255, ...rgb.map((v, i) => k[i] > 0 ? v / k[i] : Infinity))) : 0;
+  return [...rgb.map((v, i) => Math.max(0, Math.round(v - ww * k[i]))), ww];
 };
 // white tone: warm (white + amber) .. neutral (white only) .. cold (white + blue); to be calibrated on the real lamp
 const CT = [[255, 90, 0, 255], [0, 0, 0, 255], [0, 50, 170, 255]];
@@ -352,7 +423,7 @@ function renderPickers(c) {
   wm.style.left = 50 + Math.sin(rad) * uiS * 50 + '%'; wm.style.top = 50 - Math.cos(rad) * uiS * 50 + '%';
   am.style.left = uiH / 360 * 100 + '%'; am.style.top = (1 - uiS) * 100 + '%';
   wm.style.setProperty('--c', col); am.style.setProperty('--c', col);
-  setRange($('hue'), Math.round(uiH)); $('huev').textContent = Math.round(uiH) + '°';
+  setRange($('hue'), Math.round(uiH)); $('huev').textContent = Math.round(uiH) % 360 + '°';
   setRange($('sat'), Math.round(uiS * 100)); $('satv').textContent = Math.round(uiS * 100) + '%';
   $('sat').style.setProperty('--t', `linear-gradient(90deg,#fff,hsl(${uiH} 100% 50%))`);
   setRange($('ct'), Math.round(uiT * 100)); $('ctv').textContent = uiT < .4 ? 'warm' : uiT > .6 ? 'kalt' : 'neutral';
@@ -430,7 +501,20 @@ function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000);
 }
+// After an own scene action the page already shows the result. The node answers every scene
+// message with the scene list (also after an error), so while answers are outstanding an arriving
+// list may describe an earlier step: only the answer to the last action is applied.
+let pendingOps = 0, heldScenes = null, heldT;
+function opSent() {
+  pendingOps++;
+  clearTimeout(heldT);                          // safety net if an answer never comes
+  heldT = setTimeout(() => { pendingOps = 0; if (heldScenes) apply({type: 'state', scenes: heldScenes}); }, 3000);
+}
 function apply(m) {          // server -> client
+  if (m.type === 'state' && m.scenes) {
+    if (pendingOps > 0 && --pendingOps > 0) { heldScenes = m.scenes; delete m.scenes; }
+    else { heldScenes = null; clearTimeout(heldT); }
+  }
   if (m.type === 'state') {
     if ('master' in m && fresh('master')) m.master = S.master;
     if ('strobe' in m && fresh('strobe')) m.strobe = S.strobe;
@@ -444,8 +528,31 @@ function apply(m) {          // server -> client
       autoOpened = true; open('setsheet'); loadNets(true);
     }
   }
-  if (m.type === 'error') toast(m.msg);
+  if (m.type === 'error') { toast(m.msg); setUndo(null); }   // the last action may not have happened
+  if (m.type === 'state' && m.spots) calRestore();   // a comparison that never got its end
   renderAll();
+}
+// What the firmware does with a `scene` message. The live page runs it too, to show the result at once.
+function simScene(m) {
+  const i = S.scenes.findIndex(s => s.name === m.name);
+  const moveTo = to => { const k = S.scenes.findIndex(s => s.name === m.name), [it] = S.scenes.splice(k, 1); S.scenes.splice(Math.max(0, Math.min(S.scenes.length, to)), 0, it); };
+  if (m.op === 'save') {
+    if (i < 0 && S.scenes.length >= 16) { toast('Höchstens 16 Szenen. Bitte erst eine löschen.'); return false; }
+    const s = {name: m.name, ...sceneVals('master' in m ? m : S)};   // explicit values, or the current light
+    if (i < 0) S.scenes.push(s); else S.scenes[i] = s;
+    if ('to' in m) moveTo(m.to);
+  }
+  if (m.op === 'load' && i >= 0) { Object.assign(S, sceneVals(S.scenes[i])); S.blackout = false; }
+  if (m.op === 'delete' && i >= 0) S.scenes.splice(i, 1);
+  if (m.op === 'move' && i >= 0) moveTo(m.to);
+  return true;
+}
+function sceneOp(m) {        // run a scene action here and on the node
+  if (!demo && !(live && ws.readyState === 1)) return toast('Keine Verbindung zum Node.'), false;
+  if (!simScene(m)) return false;
+  if (demo) mark(m); else { opSent(); send(m); }
+  renderAll();
+  return true;
 }
 function simulate(m) {       // what the firmware does with a client message
   if (m.type === 'set') {
@@ -455,17 +562,12 @@ function simulate(m) {       // what the firmware does with a client message
     if (m.rgbw) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.spots[i] = m.rgbw.slice());
     if ('dim' in m) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.dims[i] = m.dim);
   } else if (m.type === 'scene') {
-    const i = S.scenes.findIndex(s => s.name === m.name);
-    if (m.op === 'save') {
-      if (i < 0 && S.scenes.length >= 16) toast('Höchstens 16 Szenen. Bitte erst eine löschen.');
-      else { const s = {name: m.name, master: S.master, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; i < 0 ? S.scenes.push(s) : S.scenes[i] = s; }
-    }
-    if (m.op === 'load' && i >= 0) { S.master = S.scenes[i].master; S.spots = S.scenes[i].spots.map(x => x.slice()); S.dims = (S.scenes[i].dims || [255,255,255,255]).slice(); S.blackout = false; }
-    if (m.op === 'delete' && i >= 0) S.scenes.splice(i, 1);
+    simScene(m);
   } else if (m.type === 'config') {
     if ('addr' in m) S.info.addr = m.addr;
     if ('frame' in m) S.info.frame = m.frame;
     if ('interval' in m) S.info.interval = m.interval;
+    if ('white' in m) S.info.white = m.white.slice();
     const lo = S.info.frame === 'full' ? 24 : 3;   // one frame plus 1 ms
     S.info.interval = Math.min(1000, Math.max(lo, S.info.interval));
   }
@@ -483,23 +585,54 @@ function startDemo() {
   S.scenes = [
     {name: 'Warmweiß', master: 200, spots: Array(4).fill([255,110,10,220])},
     {name: 'Sonnenuntergang', master: 230, spots: [[255,40,0,0],[255,80,0,0],[255,0,40,0],[160,0,90,0]]},
-    {name: 'Party', master: 255, spots: [[255,0,120,0],[0,200,255,0],[120,0,255,0],[0,255,60,0]]}];
+    {name: 'Party', master: 255, spots: [[255,0,120,0],[0,200,255,0],[120,0,255,0],[0,255,60,0]]}]
+    .map(s => ({...s, dims: [255,255,255,255]}));
   renderAll();
   // drift the simulated sensor values a little
   setInterval(() => { S.info.uptime += 5; S.info.temp = 42 + Math.random() * 3; S.info.rssi = -55 - Math.round(Math.random() * 6); renderInfo(); }, 5000);
 }
+// An open page keeps running its old script after the node got new firmware. So remember the page
+// as the node served it, and reload when the node serves a different one after a reconnect.
+let pageSrc = null;
+function checkPage() {
+  fetch('/', {cache: 'no-store'}).then(r => r.ok ? r.text() : null).then(t => {
+    if (!t) return;
+    if (pageSrc !== null && t !== pageSrc) location.reload();
+    pageSrc = t;
+  }).catch(() => {});
+}
 function connect() {
   if (location.protocol !== 'http:') return startDemo();   // file:// or a preview host: no node behind it
   ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => { live = true; setConn('ok'); };
-  ws.onmessage = e => { try { apply(JSON.parse(e.data)); } catch (_) {} };
+  ws.onopen = () => { live = true; lastMsg = Date.now(); pendingOps = 0; heldScenes = null; setConn('ok'); checkPage(); };
+  ws.onmessage = e => { lastMsg = Date.now(); try { apply(JSON.parse(e.data)); } catch (_) {} };
   // never fall back to the demo here: keep trying until the node answers again
   ws.onclose = () => { live = false; setConn('off'); setTimeout(connect, 2000); };
 }
+// The node sends its info every 5 s. If nothing arrives for 12 s the connection is dead without
+// the browser knowing it (node restarted or lost power, phone was asleep): connect again.
+let lastMsg = 0;
+setInterval(() => {
+  if (!live || Date.now() - lastMsg < 12000) return;
+  const old = ws;
+  old.onopen = old.onmessage = old.onclose = null;
+  try { old.close(); } catch (_) {}
+  live = false; setConn('off'); connect();
+}, 3000);
 
 // ---------- interactions ----------
 $('bar').addEventListener('click', e => { const p = e.target.closest('.pot'); if (!p) return; sel = +p.dataset.i; renderBar(); renderEditor(); });
-$('all').onclick = () => { sel = sel === 'all' ? 0 : 'all'; renderBar(); renderEditor(); };
+// "Alle Spots gleich": every spot takes colour and brightness of spot 1; from then on all change together
+$('all').onclick = () => {
+  if (sel === 'all') sel = 0;
+  else {
+    sel = 'all';
+    const rgbw = S.spots[0].slice(), dim = S.dims[0];
+    [0, 1, 2, 3].forEach(i => { S.spots[i] = rgbw.slice(); S.dims[i] = dim; });
+    send({type:'set', spot: 'all', rgbw, dim});
+  }
+  renderBar(); renderEditor();
+};
 $('master').oninput = e => { S.master = +e.target.value; renderTop(); renderBar(); send({type:'set', master:S.master}, 'master'); };
 $('dim').oninput = e => {
   const d = +e.target.value; (sel === 'all' ? [0,1,2,3] : [sel]).forEach(i => S.dims[i] = d);
@@ -521,21 +654,199 @@ $('sw').addEventListener('click', e => { const b = e.target.closest('button'); i
 $('scenes').addEventListener('click', e => {
   const b = e.target.closest('.scene'); if (!b) return;
   const name = S.scenes[b.dataset.i].name;
-  send({type:'scene', op: editScenes ? 'delete' : 'load', name});
+  if (noClick) return void (noClick = false);     // this click ends a drag
+  if (sceneOp({type:'scene', op:'load', name})) { setCur(name); renderScenes(); }
 });
-$('scedit').onclick = () => { editScenes = !editScenes; renderScenes(); };
+$('scover').onclick = () => { if (curScene && sceneBy(curScene)) saveScene(curScene); };   // the loaded scene
+$('scenes').addEventListener('dragstart', e => e.preventDefault());
+// Tiles can always be dragged to reorder: with the mouse at once, with the finger after holding
+// the tile for a moment (a quick swipe scrolls the page). The dragged tile follows the pointer and
+// the others make room. While dragging, a bin covers the buttons: dropping the tile there deletes it.
+const HOLD_MS = 350;
+function dragStart(d) {
+  d.on = true; clearTimeout(d.hold);
+  d.el.classList.add('drag');
+  d.tiles.forEach(t => t !== d.el && t.classList.add('shift'));
+  $('sctrash').hidden = false;
+  const r = $('sctrash').getBoundingClientRect();
+  d.bin = {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height};
+  d.liftY = d.cy;
+  d.timer = setInterval(dragScroll, 30);
+  if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
+  dragMove({pointerId: d.id});
+}
+function dragMove(e) {
+  const d = dragS; if (!d || e.pointerId !== d.id) return;
+  if (e.pageX !== undefined) { d.px = e.pageX; d.py = e.pageY; d.cy = e.clientY; }
+  const dx = d.px - d.x0, dy = d.py - d.y0;
+  if (!d.on) {
+    if (Math.hypot(dx, dy) < 8) return;           // still a tap, or the finger is still holding
+    if (d.touch) return dragEnd({pointerId: d.id, type: 'pointercancel'});   // moved before the hold time: a scroll
+    dragStart(d);
+  }
+  d.del = d.px >= d.bin.x && d.px <= d.bin.x + d.bin.w && d.py >= d.bin.y - 8 && d.py <= d.bin.y + d.bin.h + 8;
+  $('sctrash').classList.toggle('over', d.del);
+  d.el.classList.toggle('gone', d.del);
+  d.el.style.transform = `translate(${dx}px,${dy}px) scale(${d.del ? .8 : 1.05})`;
+  const r0 = d.rects[d.from], cx = r0.x + r0.w / 2 + dx, cy = r0.y + r0.h / 2 + dy;
+  let best = Infinity;                            // the place whose centre is nearest to the dragged tile
+  d.to = d.from;
+  if (!d.del) d.rects.forEach((r, i) => { const q = Math.hypot(r.x + r.w / 2 - cx, r.y + r.h / 2 - cy); if (q < best) { best = q; d.to = i; } });
+  d.tiles.forEach((t, j) => {
+    if (j === d.from) return;
+    const k = d.from < d.to && j > d.from && j <= d.to ? j - 1 : d.to < d.from && j >= d.to && j < d.from ? j + 1 : j;
+    t.style.transform = k === j ? '' : `translate(${d.rects[k].x - d.rects[j].x}px,${d.rects[k].y - d.rects[j].y}px)`;
+  });
+}
+function dragScroll() {                           // scroll the page while the tile is held near an edge
+  const d = dragS; if (!d || !d.on) return;
+  // only after the finger moved towards that edge: holding a tile that sits at the edge must not scroll
+  const v = d.cy > innerHeight - 50 && d.cy - d.liftY > 8 ? 10
+    : d.cy < $('stage').getBoundingClientRect().bottom + 40 && d.liftY - d.cy > 8 ? -10 : 0;
+  if (!v) return;
+  const y = scrollY; scrollBy(0, v); d.py += scrollY - y;
+  dragMove({pointerId: d.id});
+}
+function dragEnd(e) {
+  const d = dragS; if (!d || e.pointerId !== d.id) return;
+  dragS = null; clearInterval(d.timer); clearTimeout(d.hold);
+  if (!d.on) { if (d.stale) renderScenes(); return; }   // a tap: the click loads the scene
+  $('sctrash').hidden = true; $('sctrash').classList.remove('over');
+  d.tiles.forEach(t => { t.style.transform = ''; t.classList.remove('drag', 'shift', 'gone'); });
+  noClick = true; setTimeout(() => { noClick = false; }, 100);
+  if (e.type === 'pointerup' && d.del) return deleteScene(d.name);
+  if (e.type === 'pointerup' && d.to !== d.from) { setUndo(null); if (sceneOp({type:'scene', op:'move', name: d.name, to: d.to})) return; }
+  renderScenes();
+}
+$('scenes').addEventListener('pointerdown', e => {
+  if (dragS) dragEnd({pointerId: dragS.id, type: 'pointercancel'});   // an earlier drag never got its end
+  const b = e.target.closest('.scene'); if (!b || (e.pointerType === 'mouse' && e.button)) return;
+  const tiles = [...document.querySelectorAll('#scenes .scene')], from = tiles.indexOf(b);
+  if (from < 0) return;
+  const d = dragS = {el: b, id: e.pointerId, touch: e.pointerType !== 'mouse', name: S.scenes[from].name, from, to: from, tiles,
+    x0: e.pageX, y0: e.pageY, px: e.pageX, py: e.pageY, cy: e.clientY, on: false,
+    rects: tiles.map(t => { const r = t.getBoundingClientRect(); return {x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height}; })};
+  if (d.touch) d.hold = setTimeout(() => { if (dragS === d && !d.on) dragStart(d); }, HOLD_MS);
+  try { b.setPointerCapture(e.pointerId); } catch (_) {}
+});
+document.addEventListener('pointermove', dragMove);
+document.addEventListener('pointerup', dragEnd);
+document.addEventListener('pointercancel', dragEnd);
+// once a tile is lifted, the finger moves the tile and must not scroll the page
+document.addEventListener('touchmove', e => { if (dragS && dragS.on && e.cancelable) e.preventDefault(); }, {passive: false});
+$('scenes').addEventListener('contextmenu', e => e.preventDefault());   // long press is ours
+document.addEventListener('lostpointercapture', e => dragEnd({pointerId: e.pointerId, type: 'pointercancel'}));
+function deleteScene(name) {
+  const i = S.scenes.findIndex(s => s.name === name); if (i < 0) return renderScenes();
+  const old = sceneVals(S.scenes[i]), wasCur = curScene === name;
+  if (!sceneOp({type:'scene', op:'delete', name})) return renderScenes();
+  if (wasCur) setCur(null);
+  setUndo(`„${name}“ gelöscht`, {type:'scene', op:'save', name, ...old, to: i}, wasCur ? null : undefined, name);
+  renderScenes();
+}
+// store the current light under `name`; undo restores the old values, or removes a new scene again
+function saveScene(name) {
+  const ex = sceneBy(name), old = ex && sceneVals(ex), prev = curScene;
+  if (!sceneOp({type:'scene', op:'save', name})) return false;
+  setCur(name);
+  setUndo(`„${name}“ ${ex ? 'überschrieben' : 'gespeichert'}`, ex ? {type:'scene', op:'save', name, ...old} : {type:'scene', op:'delete', name}, name, prev);
+  renderScenes();
+  return true;
+}
+$('undobtn').onclick = () => {
+  if (!undo) return;
+  // put the current scene back only if it is still the one the undone action had set
+  const u = undo, fix = u.after !== undefined && curScene === u.after;
+  if (!sceneOp(u.msg)) return;                    // not connected: keep the undo
+  setUndo(null);
+  if (fix) setCur(u.prev);
+  renderScenes();
+};
 const open = id => $(id).classList.add('open'), close = id => $(id).classList.remove('open');
-$('scsave').onclick = () => { $('scname').value = ''; $('scwarn').hidden = true; open('savesheet'); $('scname').focus(); };
-$('scname').oninput = e => { $('scwarn').hidden = !S.scenes.some(s => s.name === e.target.value.trim()); };
+$('scsave').onclick = () => { $('scname').value = ''; $('scwarn').hidden = true; $('saveok').disabled = false; open('savesheet'); $('scname').focus(); };
+$('scname').oninput = e => { const dup = !!sceneBy(e.target.value.trim()); $('scwarn').hidden = !dup; $('saveok').disabled = dup; };
 $('savex').onclick = () => close('savesheet');
-$('saveok').onclick = () => { const n = $('scname').value.trim(); if (!n) return $('scname').focus(); send({type:'scene', op:'save', name:n}); close('savesheet'); };
+$('scname').onkeydown = e => { if (e.key === 'Enter') $('saveok').click(); };
+$('saveok').onclick = () => { const n = $('scname').value.trim(); if (!n || sceneBy(n)) return $('scname').focus(); if (saveScene(n)) close('savesheet'); };
 
 $('gear').onclick = () => { renderMon(); renderInfo(); open('setsheet'); };
-$('setx').onclick = () => close('setsheet');
-document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e => { if (e.target === s) s.classList.remove('open'); }));
+$('setx').onclick = () => { calStop(); close('setsheet'); };
+document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e => { if (e.target === s) { calStop(); s.classList.remove('open'); } }));
 $('addr').onchange = e => { const a = Math.max(1, Math.min(495, Math.round(+e.target.value) || 1)); e.target.value = a; send({type:'config', addr:a}); };
 $('frame').onchange = e => send({type:'config', frame: e.target.value});
 $('rate').onchange = e => send({type:'config', interval: +e.target.value});
+
+// White calibration: sliders for red, green and blue, one for the brightness of all three, and a
+// comparison on the lamp (white LEDs next to the mix). Nothing is stored until "Speichern".
+// calKeep is the light to put back after the comparison. It also lives in sessionStorage, so the
+// light comes back even if the page reloads or the connection drops while the comparison is on.
+let calKeep = null, calOn = false;
+let calDraft = null, calRatio = [1, 1, 1];        // values being adjusted; their mix at full brightness
+try { calKeep = JSON.parse(sessionStorage.getItem('pdmx-cal')); } catch (_) {}
+const calNow = () => calDraft || S.info.white || [255,255,255];
+const online = () => demo || (live && ws.readyState === 1);
+function calStore() { try { calKeep ? sessionStorage.setItem('pdmx-cal', JSON.stringify(calKeep)) : sessionStorage.removeItem('pdmx-cal'); } catch (_) {} }
+function renderCal() {
+  const w = calNow(), h = Math.max(...w);
+  ['R', 'G', 'B'].forEach((c, i) => { setRange($('cal' + c), w[i]); $('cal' + c + 'v').textContent = w[i]; });
+  setRange($('calH'), h); $('calHv').textContent = pct(h);
+  $('calshow').setAttribute('aria-pressed', calOn); $('calnote').hidden = !calOn;
+  $('calsave').disabled = !calDraft; $('calsave').setAttribute('aria-pressed', !!calDraft);
+}
+// set a spot here and on the node (the node's echo is ignored for a moment, so the page must know)
+function putSpot(i, rgbw, dim, key) { S.spots[i] = rgbw.slice(); S.dims[i] = dim; send({type:'set', spot: i, rgbw, dim}, key); }
+function calLight(first) {                        // spots 1+2: white LEDs only, spots 3+4: the mix
+  if (first) [0, 1].forEach(i => putSpot(i, [0,0,0,255], 255));
+  [2, 3].forEach(i => putSpot(i, [...calNow(), 0], 255, 'cal' + i));
+  renderBar(); renderEditor();
+}
+function calRestore() {                           // give the light back; waits for the node if it is away
+  if (!calKeep || calOn || !online()) return;
+  const k = calKeep; calKeep = null; calStore();
+  k.spots.forEach((rgbw, i) => putSpot(i, rgbw, k.dims[i]));
+  S.master = k.master; S.blackout = k.blackout;
+  send({type:'set', master: k.master, blackout: k.blackout});
+  renderAll();
+}
+function calStop() {                              // end the comparison and drop values that were not saved
+  calDraft = null; calOn = false; $('calmsg').hidden = true;
+  calRestore(); renderCal();
+}
+function calChanged(w) {
+  calDraft = w; $('calmsg').hidden = true;
+  if (calOn) calLight();
+  renderCal();
+}
+$('calshow').onclick = () => {
+  if (calOn) { calOn = false; calRestore(); return renderCal(); }   // only the light goes back, the values stay
+  if (!online()) return toast('Keine Verbindung zum Node.');
+  if (!calKeep) { calKeep = {master: S.master, blackout: S.blackout, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; calStore(); }
+  calOn = true;
+  S.master = 255; S.blackout = false;
+  send({type:'set', master: 255, blackout: false});
+  calLight(true); renderTop(); renderCal();
+};
+// the mix at full brightness; kept while it still matches the values, so that turning the
+// brightness down to almost nothing and up again gives the same mix back
+function calSyncRatio() {
+  const w = calNow(), h = Math.max(...w);
+  if (h && !w.every((v, i) => v === Math.round(calRatio[i] * h))) calRatio = w.map(v => v / h);
+}
+['calR', 'calG', 'calB'].forEach(id => $(id).oninput = e => {
+  const w = calNow().slice(); w[+e.target.dataset.c] = +e.target.value;
+  const h = Math.max(...w); if (h) calRatio = w.map(v => v / h);
+  calChanged(w);
+});
+$('calH').onpointerdown = $('calH').onkeydown = calSyncRatio;
+$('calH').oninput = e => calChanged(calRatio.map(x => Math.round(x * e.target.value)));   // all three together, same mix
+$('calsave').onclick = () => {
+  if (!calDraft) return;
+  if (!online()) return toast('Keine Verbindung zum Node.');
+  S.info.white = calDraft; calDraft = null;
+  send({type:'config', white: S.info.white});
+  $('calmsg').textContent = 'Gespeichert.'; $('calmsg').hidden = false;
+  renderCal(); renderEditor();
+};
 $('stest').onclick = async () => {
   if (demo) return void ($('stmsg').textContent = 'Demo: Der Node würde jetzt sein eigenes DMX-Signal nachmessen.');
   $('stmsg').textContent = 'Messe …';

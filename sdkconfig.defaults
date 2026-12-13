@@ -25,6 +25,9 @@ CONFIG_HTTPD_WS_PRE_HANDSHAKE_CB_SUPPORT=y
 CONFIG_HTTPD_WS_POST_HANDSHAKE_CB_SUPPORT=y
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 CONFIG_LWIP_MAX_SOCKETS=20
+# cJSON parses recursively: its default of 1000 levels would overflow the web server stack on a
+# message made of nested brackets. Our deepest message (scene list) has 5 levels.
+CONFIG_CJSON_NESTING_LIMIT=16
 # the web server's work queue is a UDP mailbox: room for bursts of broadcasts
 CONFIG_LWIP_UDP_RECVMBOX_SIZE=16
 

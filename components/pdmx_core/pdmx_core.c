@@ -23,6 +23,7 @@ void pdmx_dmx_cfg_init(pdmx_dmx_cfg_t *cfg)
     cfg->addr = 1;
     cfg->frame = PDMX_FRAME_SHORT;
     cfg->interval_ms = PDMX_INTERVAL_DEFAULT_MS;
+    memset(cfg->white, 255, sizeof(cfg->white));
 }
 
 static uint8_t scale(uint8_t v, uint8_t d)
@@ -192,6 +193,8 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
         m->scene.op = PDMX_SCENE_LOAD;
     } else if (strcmp(op->valuestring, "delete") == 0) {
         m->scene.op = PDMX_SCENE_DELETE;
+    } else if (strcmp(op->valuestring, "move") == 0) {
+        m->scene.op = PDMX_SCENE_MOVE;
     } else {
         return "Unbekannte Szenen-Aktion.";
     }
@@ -200,6 +203,43 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
         return "Ungültiger Szenenname (1 bis 24 Zeichen).";
     }
     strcpy(m->scene.name, name->valuestring);   /* length checked by pdmx_scene_name_valid */
+    m->scene.has_values = m->scene.has_to = false;
+
+    const cJSON *to = cJSON_GetObjectItemCaseSensitive(root, "to");
+    if (to || m->scene.op == PDMX_SCENE_MOVE) {
+        double v;
+        if (m->scene.op == PDMX_SCENE_LOAD || m->scene.op == PDMX_SCENE_DELETE
+            || !get_num(to, 0, PDMX_MAX_SCENES - 1, &v)) {
+            return "Ungültige Position.";
+        }
+        m->scene.to = (int)v;
+        m->scene.has_to = true;
+    }
+
+    /* save with explicit values (used to undo an overwrite or a delete) */
+    const cJSON *master = cJSON_GetObjectItemCaseSensitive(root, "master");
+    const cJSON *spots = cJSON_GetObjectItemCaseSensitive(root, "spots");
+    const cJSON *dims = cJSON_GetObjectItemCaseSensitive(root, "dims");
+    if (master || spots || dims) {
+        if (m->scene.op != PDMX_SCENE_SAVE || !master || !spots || !dims || !get_byte(master, &m->scene.master)
+            || !cJSON_IsArray(spots) || cJSON_GetArraySize(spots) != PDMX_SPOTS
+            || !cJSON_IsArray(dims) || cJSON_GetArraySize(dims) != PDMX_SPOTS) {
+            return "Ungültige Szenenwerte.";
+        }
+        for (int i = 0; i < PDMX_SPOTS; i++) {
+            const cJSON *sp = cJSON_GetArrayItem(spots, i);
+            if (!cJSON_IsArray(sp) || cJSON_GetArraySize(sp) != 4
+                || !get_byte(cJSON_GetArrayItem(dims, i), &m->scene.dims[i])) {
+                return "Ungültige Szenenwerte.";
+            }
+            for (int c = 0; c < 4; c++) {
+                if (!get_byte(cJSON_GetArrayItem(sp, c), &m->scene.spots[i][c])) {
+                    return "Ungültige Szenenwerte.";
+                }
+            }
+        }
+        m->scene.has_values = true;
+    }
     return NULL;
 }
 
@@ -232,6 +272,17 @@ static const char *parse_config(const cJSON *root, pdmx_msg_t *m)
         }
         m->config.interval_ms = (uint16_t)v;
         m->config.has_interval = any = true;
+    }
+    if ((it = cJSON_GetObjectItemCaseSensitive(root, "white")) != NULL) {
+        if (!cJSON_IsArray(it) || cJSON_GetArraySize(it) != 3) {
+            return "Ungültiger Weiß-Abgleich.";
+        }
+        for (int i = 0; i < 3; i++) {
+            if (!get_byte(cJSON_GetArrayItem(it, i), &m->config.white[i])) {
+                return "Ungültiger Weiß-Abgleich.";
+            }
+        }
+        m->config.has_white = any = true;
     }
     return any ? NULL : "Nachricht ohne Inhalt.";
 }
@@ -315,8 +366,13 @@ bool pdmx_dmx_cfg_apply(pdmx_dmx_cfg_t *cfg, const pdmx_msg_t *m)
     if (m->config.has_interval) {
         cfg->interval_ms = m->config.interval_ms;
     }
+    if (m->config.has_white) {
+        memcpy(cfg->white, m->config.white, sizeof(cfg->white));
+    }
     pdmx_dmx_cfg_normalize(cfg);
-    return memcmp(&before, cfg, sizeof(before)) != 0;
+    /* field by field: the struct has padding bytes */
+    return before.addr != cfg->addr || before.frame != cfg->frame || before.interval_ms != cfg->interval_ms
+           || memcmp(before.white, cfg->white, sizeof(before.white)) != 0;
 }
 
 /* Count code points of valid UTF-8 without control characters; false if invalid. */
@@ -451,6 +507,55 @@ int pdmx_scene_delete(pdmx_scenes_t *sc, const char *name)
     return i;
 }
 
+int pdmx_scene_order(const pdmx_scenes_t *sc, int order[PDMX_MAX_SCENES])
+{
+    int n = 0;
+    for (int i = 0; i < PDMX_MAX_SCENES; i++) {
+        if (!sc->slot[i].used) {
+            continue;
+        }
+        /* insertion sort by (seq, slot index); slots are visited in index order */
+        int k = n++;
+        while (k > 0 && sc->slot[order[k - 1]].seq > sc->slot[i].seq) {
+            order[k] = order[k - 1];
+            k--;
+        }
+        order[k] = i;
+    }
+    return n;
+}
+
+_Static_assert(PDMX_MAX_SCENES <= 31, "pdmx_scene_move returns the slots as bits of an int32_t");
+
+int32_t pdmx_scene_move(pdmx_scenes_t *sc, const char *name, int to)
+{
+    int idx = pdmx_scene_find(sc, name);
+    if (idx < 0) {
+        return -1;
+    }
+    int order[PDMX_MAX_SCENES];
+    int n = pdmx_scene_order(sc, order);
+    int from = 0;
+    while (order[from] != idx) {
+        from++;
+    }
+    to = to < 0 ? 0 : to >= n ? n - 1 : to;
+    if (from < to) {
+        memmove(&order[from], &order[from + 1], (size_t)(to - from) * sizeof(int));
+    } else if (from > to) {
+        memmove(&order[to + 1], &order[to], (size_t)(from - to) * sizeof(int));
+    }
+    order[to] = idx;
+    int32_t changed = 0;
+    for (int k = 0; k < n; k++) {
+        if (sc->slot[order[k]].seq != (uint32_t)k) {
+            sc->slot[order[k]].seq = (uint32_t)k;
+            changed |= (int32_t)1 << order[k];
+        }
+    }
+    return changed;
+}
+
 /* ---------- storage format ---------- */
 
 size_t pdmx_state_pack(const pdmx_light_t *l, uint8_t *buf, size_t cap)
@@ -583,20 +688,10 @@ char *pdmx_json_scenes(const pdmx_scenes_t *sc)
     cJSON_AddStringToObject(root, "type", "state");
     cJSON *list = cJSON_AddArrayToObject(root, "scenes");
 
-    /* list in creation order: repeatedly pick the smallest seq above the last one */
-    bool done[PDMX_MAX_SCENES] = {false};
-    for (;;) {
-        int best = -1;
-        for (int i = 0; i < PDMX_MAX_SCENES; i++) {
-            if (sc->slot[i].used && !done[i] && (best < 0 || sc->slot[i].seq < sc->slot[best].seq)) {
-                best = i;
-            }
-        }
-        if (best < 0) {
-            break;
-        }
-        done[best] = true;
-        const pdmx_scene_t *s = &sc->slot[best];
+    int order[PDMX_MAX_SCENES];
+    int n = pdmx_scene_order(sc, order);
+    for (int k = 0; k < n; k++) {
+        const pdmx_scene_t *s = &sc->slot[order[k]];
         cJSON *o = cJSON_CreateObject();
         cJSON_AddStringToObject(o, "name", s->name);
         cJSON_AddNumberToObject(o, "master", s->master);
@@ -632,6 +727,7 @@ char *pdmx_json_info(const pdmx_info_t *in)
     cJSON_AddStringToObject(o, "mode", in->mode ? in->mode : "sta");
     cJSON_AddStringToObject(o, "frame", in->cfg.frame == PDMX_FRAME_FULL ? "full" : "short");
     cJSON_AddNumberToObject(o, "interval", in->cfg.interval_ms);
+    cJSON_AddItemToObject(o, "white", byte_array(in->cfg.white, 3));
     return print_and_free(root);
 }
 
