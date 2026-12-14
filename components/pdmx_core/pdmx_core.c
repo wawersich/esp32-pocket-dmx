@@ -1100,6 +1100,9 @@ char *pdmx_json_info(const pdmx_info_t *in)
     cJSON_AddStringToObject(o, "ssid", in->ssid ? in->ssid : "");
     cJSON_AddNumberToObject(o, "addr", in->cfg.addr);
     cJSON_AddStringToObject(o, "mode", in->mode ? in->mode : "sta");
+    if (in->net_err) {
+        cJSON_AddStringToObject(o, "net_err", in->net_err);
+    }
     cJSON_AddStringToObject(o, "frame", in->cfg.frame == PDMX_FRAME_FULL ? "full" : "short");
     cJSON_AddNumberToObject(o, "interval", in->cfg.interval_ms);
     cJSON_AddItemToObject(o, "white", byte_array(in->cfg.white, 3));

@@ -82,8 +82,9 @@ order. The order survives a restart.
 
 ### `info`
 
-Sent right after connecting, every 5 s, and immediately after a `config`
-message.
+Sent right after connecting, every 5 s, immediately after a `config`
+message, and immediately when the WLAN status changes (connected, lost, own
+WLAN on or off, failed attempt), so the page can follow "Verbinden".
 
 ```json
 {"type":"info","info":{"version":"0.1.0","ip":"192.168.178.57","rssi":-58,
@@ -102,9 +103,10 @@ message.
 | `ssid`     | configured home network, `""` if none                                   |
 | `addr`     | DMX start address (1-495)                                               |
 | `white`    | lamp calibration `[R,G,B]`, see `config`                                |
+| `net_err`  | only while not in the home network: why the last attempt failed – `auth` (wrong password, mostly), `notfound`, `other` |
 | `pos`      | position of each sequence in ms (every 5 s, keeps the preview in step)  |
 | `heap`, `heap_min` | free memory now and the lowest seen since start, in bytes        |
-| `mode`     | `sta` = home network only, `ap` = setup WLAN only (no home network configured), `apsta` = home network configured but not reachable, setup WLAN on as well |
+| `mode`     | `sta` = home network only, `ap` = own WLAN only (no home network configured), `apsta` = home network configured but not reachable, own WLAN on as well |
 | `frame`    | `short` = only as many slots as needed, `full` = always 512 slots       |
 | `interval` | time between two DMX frames in ms                                       |
 
@@ -225,7 +227,16 @@ the cable or the lamp.
 
 ## Captive portal
 
-While the setup WLAN `Pocket-DMX-Setup` is on, the node answers every DNS
+The node's own WLAN `Pocket-DMX` (WPA2, password `12345678`) is on
+without a stored home network, about 15 s after power-up when the home network
+is not found, and 60 s after the home network was lost. While it is on, the
+node keeps looking for the home network every 30 s. With a phone in the own
+WLAN it first scans only the known channel (the own WLAN uses the same one, so
+the phone notices nothing) and tries to connect only when the network is
+there; across all channels it searches only when no phone is connected, or at
+most every 5 minutes (counted again from each phone joining).
+
+While the own WLAN is on, the node answers every DNS
 query with `192.168.4.1`. Unknown paths are redirected (302) to
 `http://192.168.4.1/` when the `Host` header names some other server, so phones
 open the page on their own. Requests for the node itself get a 404.

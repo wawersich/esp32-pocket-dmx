@@ -109,7 +109,14 @@ button:disabled{opacity:.35}
 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
 input[type=text],input[type=password],input[type=number]{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;width:100%}
 .note{font-size:13px;color:var(--mute)}
+/* password field with a button that shows or hides what was typed */
+.pw{position:relative;display:block}
+.pw input{padding-right:52px}
+.pw .eye{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:44px;min-height:40px;padding:0;border:0;background:none;color:var(--mute);display:grid;place-items:center}
+.pw .eye[aria-pressed=true]{color:var(--ink)}
 .note.loud{font-size:15px;color:inherit;font-weight:600}
+.note.loud.ok{color:#8ee6a0}
+.note.loud.bad{color:#ffb39d}
 
 /* sheets */
 .sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:5}
@@ -219,7 +226,7 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
   <h3>WLAN</h3>
   <div class="note" id="wifistate"></div>
   <div id="nets"></div>
-  <div style="margin-top:8px"><label for="wpass" class="note">Passwort</label><input type="password" id="wpass" autocomplete="off"></div>
+  <div style="margin-top:8px"><label for="wpass" class="note">Passwort</label><span class="pw"><input type="password" id="wpass" autocomplete="off"><button class="eye" data-for="wpass" aria-label="Passwort anzeigen" aria-pressed="false"></button></span></div>
   <div class="acts"><button id="wscan">Suchen</button><button id="wjoin" aria-pressed="true">Verbinden</button></div>
   <p class="note" id="wmsg"></p>
 
@@ -245,7 +252,7 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
 
   <h3>Firmware-Update</h3>
   <input type="file" id="fw" accept=".bin" style="font-size:16px;margin-bottom:8px;width:100%">
-  <label for="fwpass" class="note">Update-Passwort</label><input type="password" id="fwpass" autocomplete="off">
+  <label for="fwpass" class="note">Update-Passwort</label><span class="pw"><input type="password" id="fwpass" autocomplete="off"><button class="eye" data-for="fwpass" aria-label="Passwort anzeigen" aria-pressed="false"></button></span>
   <div class="acts"><button id="fwgo" aria-pressed="true">Hochladen</button></div>
   <progress id="fwprog" max="100" value="0" hidden></progress>
   <p class="note" id="fwmsg"></p>
@@ -460,9 +467,10 @@ function renderInfo() {
   const rows = [['Firmware', I.version], ['IP-Adresse', I.ip], ['WLAN', I.ssid || '–'], ['Signal', I.rssi == null ? '–' : I.rssi + ' dBm'],
     ['Temperatur', typeof I.temp === 'number' ? I.temp.toFixed(1).replace('.', ',') + ' °C' : null], ['Laufzeit', `${h} h ${m} min`], ['DMX-Rate', Math.round(I.fps) + ' Hz']];
   $('info').innerHTML = rows.filter(r => r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-  $('wifistate').textContent = I.mode === 'ap' ? 'Einrichtungs-WLAN „Pocket-DMX-Setup“ aktiv. Bitte das Heimnetz wählen.'
-    : I.mode === 'apsta' ? `Heimnetz „${I.ssid}“ nicht erreichbar – Einrichtungs-WLAN zusätzlich aktiv.`
+  $('wifistate').textContent = I.mode === 'ap' ? 'Eigenes WLAN „Pocket-DMX“ aktiv. Bitte das Heimnetz wählen.'
+    : I.mode === 'apsta' ? `Heimnetz „${I.ssid}“ nicht erreichbar – eigenes WLAN „Pocket-DMX“ aktiv.`
     : `Verbunden mit „${I.ssid}“.`;
+  joinCheck();
   if (document.activeElement !== $('addr')) $('addr').value = I.addr;
   if (document.activeElement !== $('frame')) $('frame').value = I.frame;
   if (document.activeElement !== $('rate')) renderRate(I.interval);
@@ -651,6 +659,9 @@ function apply(m) {          // server -> client
   }
   if (m.type === 'info' && m.info.pos) { seqFollow(m.info.pos); delete m.info.pos; }
   if (m.type === 'info') {
+    // fields the node only sends sometimes must not outlive their message (an old "wrong password")
+    ['net_err', 'heap', 'heap_min'].forEach(k => { if (!(k in m.info)) delete S.info[k]; });
+    if (join) join.heard = Date.now();             // the node is still reachable
     Object.assign(S.info, m.info);
     if (m.info.mode === 'ap' && !autoOpened) {   // setup WLAN: start with choosing the home network
       autoOpened = true; open('setsheet'); loadNets(true);
@@ -1004,6 +1015,20 @@ function nameSheet(title, value, rename) {
 }
 const nameTaken = n => !!sceneBy(n) && n !== renaming;
 $('scsave').onclick = () => nameSheet('Neue Szene', '', null);
+
+// eye button: show or hide a typed password
+const EYE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.9 10.9 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+document.querySelectorAll('.eye').forEach(b => {
+  b.innerHTML = EYE;
+  b.onclick = () => {
+    const f = $(b.dataset.for), show = f.type === 'password';
+    f.type = show ? 'text' : 'password';
+    b.innerHTML = show ? EYE_OFF : EYE;
+    b.setAttribute('aria-pressed', show);
+    b.setAttribute('aria-label', show ? 'Passwort verbergen' : 'Passwort anzeigen');
+  };
+});
 $('scren').onclick = () => { if (curScene && sceneBy(curScene)) nameSheet('Szene umbenennen', curScene, curScene); };
 $('scname').oninput = e => { const dup = nameTaken(e.target.value.trim()); $('scwarn').hidden = !dup; $('saveok').disabled = dup; };
 $('savex').onclick = () => close('savesheet');
@@ -1126,19 +1151,59 @@ async function loadNets(cached) {
   renderNets();
 }
 $('wscan').onclick = () => loadNets(false);
+// After "Verbinden" the page follows the node's WLAN status (sent at once on every change) and says
+// how it ended: connected, wrong password, network not found, or still trying.
+let join = null, joinT;
+function joinSay(t, cls) {
+  const msg = $('wmsg');
+  msg.textContent = t; msg.classList.add('loud');
+  msg.classList.toggle('ok', cls === 'ok'); msg.classList.toggle('bad', cls === 'bad');
+  msg.scrollIntoView({block:'center', behavior:'smooth'});
+}
+function joinStart(ssid) {
+  // own WLAN on while joining: the phone is probably in it and has to move to the home network
+  join = {ssid, since: Date.now(), heard: Date.now(), own: S.info.mode !== 'sta' || location.hostname === '192.168.4.1'};
+  joinSay(`Verbinde mit „${ssid}“ …`);
+  clearTimeout(joinT);
+  joinT = setTimeout(() => {
+    if (!join) return;
+    // nothing heard from the node lately: it most likely moved to the home network and the phone lost it
+    if (!demo && (!live || Date.now() - join.heard > 8000))
+      joinSay(`Verbindung zum Node unterbrochen – vermutlich ist er jetzt in „${join.ssid}“. Wechsle mit dem Handy in dieses Netz und öffne http://pocket-dmx.local.`);
+    else joinSay(`Noch keine Verbindung mit „${join.ssid}“. Der Node versucht es weiter. Stimmt das Passwort?`, 'bad');
+    join = null;
+  }, 30000);
+}
+function joinCheck() {
+  const I = S.info;
+  if (!join || I.ssid !== join.ssid || Date.now() - join.since < 1500) return;
+  if (I.mode === 'sta' && I.ip && I.ip !== '192.168.4.1') {
+    joinSay(`Verbunden mit „${join.ssid}“ (Adresse ${I.ip}).` + (join.own
+      ? ' Das eigene WLAN des Nodes geht in 30 Sekunden aus. Wechsle mit dem Handy ins Heimnetz und öffne http://pocket-dmx.local.' : ''), 'ok');
+  } else if (I.net_err) {
+    joinSay(I.net_err === 'auth' ? `Keine Verbindung mit „${join.ssid}“: Das Passwort stimmt vermutlich nicht.`
+      : I.net_err === 'notfound' ? `„${join.ssid}“ nicht gefunden. Ist das Netz in Reichweite?`
+      : `Keine Verbindung mit „${join.ssid}“.`, 'bad');
+  } else return;
+  join = null; clearTimeout(joinT);
+}
 $('wjoin').onclick = async () => {
   const msg = $('wmsg'), btn = $('wjoin'), scan = $('wscan');
-  const say = t => { msg.textContent = t; msg.classList.add('loud'); msg.scrollIntoView({block:'center', behavior:'smooth'}); };
+  const say = joinSay;
   if (document.activeElement) document.activeElement.blur();   // close the keyboard so the answer is visible
   if (pick === null) return void say('Bitte zuerst ein Netzwerk wählen.');
   const ssid = nets[pick].ssid;
   const body = JSON.stringify({ssid, pass: $('wpass').value});
-  if (demo) return void say(`Demo: Der Node würde sich jetzt mit „${ssid}“ verbinden.`);
+  if (demo) {                                     // simulated node: under 8 characters counts as a wrong password
+    joinStart(ssid);
+    const ok = $('wpass').value.length >= 8;
+    setTimeout(() => { Object.assign(S.info, ok ? {mode: 'sta', ssid, ip: '192.168.178.57'} : {mode: 'apsta', ssid, net_err: 'auth'}); if (ok) delete S.info.net_err; renderInfo(); }, 2500);
+    return;
+  }
   btn.disabled = scan.disabled = true; btn.textContent = 'Speichere …';
   try {
     const r = await (await fetch('/api/wifi', {method:'POST', headers:JH, body, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined})).json();
-    say(r.ok ? `Gespeichert. Der Node verbindet sich jetzt mit „${ssid}“. Danach das Handy wieder ins Heimnetz wechseln und http://pocket-dmx.local öffnen.`
-             : r.msg || 'Speichern fehlgeschlagen.');
+    if (r.ok) joinStart(ssid); else say(r.msg || 'Speichern fehlgeschlagen.');
   } catch (_) { say('Keine Antwort vom Node. Bitte prüfen, ob er unter http://pocket-dmx.local erreichbar ist.'); }
   finally { btn.disabled = scan.disabled = false; btn.textContent = 'Verbinden'; }
 };

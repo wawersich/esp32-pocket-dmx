@@ -145,12 +145,15 @@ esp_err_t pdmx_store_save_wifi(const char *ssid, const char *pass)
     nvs_handle_t h;
     esp_err_t err = nvs_open(NS_CFG, NVS_READWRITE, &h);
     if (err == ESP_OK) {
+        char old[PDMX_SSID_MAX + 1] = "";
+        size_t n = sizeof(old);
+        bool same = nvs_get_str(h, "wifi_ssid", old, &n) == ESP_OK && strcmp(old, ssid) == 0;
         err = nvs_set_str(h, "wifi_ssid", ssid);
         if (err == ESP_OK) {
             err = nvs_set_str(h, "wifi_pass", pass);
         }
-        if (err == ESP_OK) {
-            esp_err_t e = nvs_erase_key(h, "wifi_chan");     /* new network: channel unknown */
+        if (err == ESP_OK && !same) {
+            esp_err_t e = nvs_erase_key(h, "wifi_chan");     /* another network: channel unknown */
             err = e == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : e;
         }
         err = commit_close(h, err);

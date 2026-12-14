@@ -228,6 +228,7 @@ typedef struct {
     float fps;
     const char *ssid;
     const char *mode;                 /* "sta" | "ap" | "apsta" */
+    const char *net_err;              /* last failed attempt: "auth" | "notfound" | "other"; NULL = leave out */
     pdmx_dmx_cfg_t cfg;
     const uint32_t *pos_ms;           /* position of each spot's sequence, NULL = leave out */
     uint32_t heap_free, heap_min;     /* bytes; 0 = leave out */

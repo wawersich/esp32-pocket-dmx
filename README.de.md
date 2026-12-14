@@ -15,7 +15,7 @@ Smartphone-Browser steuern. Gebaut mit ESP-IDF.
 - Gesamthelligkeit, Strobe und Blackout
 - Szenen speichern und abrufen
 - Stellt nach dem Einschalten den letzten Zustand wieder her
-- Wählt sich ins Heimnetz ein; ohne eingerichtetes Netz öffnet er ein eigenes Einrichtungs-WLAN
+- Wählt sich ins Heimnetz ein; ohne Heimnetz öffnet er ein eigenes WLAN „Pocket-DMX“ (auch für unterwegs)
 - Durchgehende, normgerechte DMX512-Ausgabe (ANSI E1.11)
 
 ## Hardware
@@ -67,11 +67,19 @@ idf.py -p /dev/ttyACM0 flash
 
 Klappt das Flashen nicht, die BOOT-Taste am XIAO gedrückt halten und dabei das USB-Kabel einstecken.
 
-## Erster Start (geplant)
+## Erster Start
 
-1. Das Smartphone mit dem WLAN `Pocket-DMX-Setup` verbinden.
+1. Das Smartphone mit dem WLAN `Pocket-DMX` verbinden, Passwort `12345678`.
 2. Auf der sich öffnenden Seite Name und Passwort des Heim-WLANs eingeben.
 3. Das Smartphone wieder ins Heim-WLAN holen und `http://pocket-dmx.local` öffnen.
+
+## Ohne Heimnetz (unterwegs)
+
+Findet der Node beim Einschalten sein Heimnetz nicht, öffnet er nach etwa
+15 Sekunden sein eigenes WLAN `Pocket-DMX` (Passwort `12345678`). Damit
+verbinden und `http://pocket-dmx.local` oder `http://192.168.4.1` öffnen. Auf dem
+iPhone erscheint ein Anmeldefenster: „Ohne Internet fortfahren“ wählen. Taucht das
+Heimnetz wieder auf, wechselt der Node von selbst dorthin.
 
 ## Original-Firmware wiederherstellen
 

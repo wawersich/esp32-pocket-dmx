@@ -12,7 +12,7 @@ typedef enum {
     PDMX_LED_OFF,
     PDMX_LED_ON,             /* in the home network */
     PDMX_LED_SLOW,           /* connecting to the home network */
-    PDMX_LED_FAST,           /* setup WLAN on, no home network */
+    PDMX_LED_FAST,           /* own WLAN on, no home network */
     PDMX_LED_DOUBLE,         /* DMX self-test failed: two short flashes, pause */
 } pdmx_led_pattern_t;
 

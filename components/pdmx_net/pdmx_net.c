@@ -21,10 +21,16 @@
 
 static const char *TAG = "net";
 
-#define FALLBACK_AFTER_US   (60LL * 1000000)   /* home network missing this long -> setup WLAN */
-#define RETRY_FAST_US       (3LL * 1000000)    /* retry interval while the setup WLAN is off */
-#define RETRY_SLOW_US       (45LL * 1000000)   /* retry interval while the setup WLAN is on */
-#define AP_GRACE_US         (30LL * 1000000)   /* setup WLAN stays on after connecting */
+#define FALLBACK_BOOT_US    (15LL * 1000000)   /* no home network after power-up -> own WLAN */
+#define FALLBACK_AFTER_US   (60LL * 1000000)   /* home network lost while running (e.g. router restart) */
+#define RETRY_FAST_US       (3LL * 1000000)    /* retry interval while the own WLAN is off */
+#define RETRY_SLOW_US       (30LL * 1000000)   /* retry interval while the own WLAN is on */
+/* The radio can listen on one channel at a time. The own WLAN runs on the home network's channel,
+ * so looking for the home network there costs the phones nothing; searching all channels takes the
+ * radio away for ~3 s and drops their connections. With a phone in the own WLAN that is done rarely,
+ * only to notice a router that changed its channel. */
+#define FULL_SCAN_US        (300LL * 1000000)
+#define AP_GRACE_US         (30LL * 1000000)   /* own WLAN stays on after connecting */
 #define CONNECT_TIMEOUT_US  (20LL * 1000000)
 #define NEW_CREDS_DELAY_US  (1500LL * 1000)
 #define SCAN_CACHE_MAX      20
@@ -35,6 +41,7 @@ typedef enum {
     EV_GOT_IP,
     EV_NEW_CREDS,
     EV_SCAN_INITIAL,
+    EV_AP_JOIN,
 } net_event_t;
 
 static QueueHandle_t s_queue;
@@ -49,13 +56,18 @@ static uint8_t s_chan;
 static bool s_connected;
 static bool s_ap_on;
 static char s_sta_ip[16];
+static const char *s_err;                  /* reason of the last failed attempt, NULL after success */
+static uint32_t s_creds_gen;               /* counts new credentials */
+static uint32_t s_attempt_gen;             /* s_creds_gen when the running attempt started */
+static bool s_switching;                   /* new credentials stored, not yet in use */
+static volatile uint32_t s_gen;            /* counts status changes, for the page's live status */
 
 static pdmx_net_ap_t s_cache[SCAN_CACHE_MAX];
 static int s_cache_n;
 
 /* only touched by the net task */
 static bool s_connecting;
-static int64_t s_t_connect_end, s_t_retry, s_t_fallback, s_t_ap_off, s_t_new_creds;
+static int64_t s_t_connect_end, s_t_retry, s_t_fallback, s_t_ap_off, s_t_new_creds, s_t_full_scan;
 
 static void post(net_event_t ev)
 {
@@ -71,6 +83,32 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         const wifi_event_sta_disconnected_t *d = data;
         ESP_LOGI(TAG, "home network: disconnected (reason %d)", d->reason);
+        const char *err = "other";
+        switch (d->reason) {
+        case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+        case WIFI_REASON_AUTH_FAIL:
+        case WIFI_REASON_HANDSHAKE_TIMEOUT:
+            err = "auth";                      /* almost always a wrong password */
+            break;
+        case WIFI_REASON_NO_AP_FOUND:
+        case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+        case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+        case WIFI_REASON_NO_AP_FOUND_IN_RSSI_THRESHOLD:
+            err = "notfound";
+            break;
+        case WIFI_REASON_ASSOC_LEAVE:
+            err = NULL;                        /* our own disconnect */
+            break;
+        default:
+            break;
+        }
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        /* the failure of an attempt with older credentials says nothing about the new ones */
+        if (err && err != s_err && s_attempt_gen == s_creds_gen) {
+            s_err = err;
+            s_gen++;
+        }
+        xSemaphoreGive(s_mutex);
         post(EV_STA_DISCONNECTED);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         const ip_event_got_ip_t *g = data;
@@ -79,7 +117,8 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         xSemaphoreGive(s_mutex);
         post(EV_GOT_IP);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
-        ESP_LOGI(TAG, "setup WLAN: a device joined");
+        ESP_LOGI(TAG, "own WLAN: a device joined");
+        post(EV_AP_JOIN);
     }
 }
 
@@ -96,38 +135,78 @@ static void set_ap(bool on)
                 .ssid = PDMX_NET_AP_SSID,
                 .ssid_len = sizeof(PDMX_NET_AP_SSID) - 1,
                 .channel = s_chan ? s_chan : 1,       /* same channel as the home network */
-                .authmode = WIFI_AUTH_OPEN,
+                .password = PDMX_NET_AP_PASS,
+                .authmode = WIFI_AUTH_WPA2_PSK,
                 .max_connection = 4,
             },
         };
         esp_wifi_set_mode(WIFI_MODE_APSTA);
         esp_wifi_set_config(WIFI_IF_AP, &ap);
-        ESP_LOGI(TAG, "setup WLAN on (channel %d)", ap.ap.channel);
+        ESP_LOGI(TAG, "own WLAN on (channel %d)", ap.ap.channel);
     } else {
         esp_wifi_set_mode(WIFI_MODE_STA);
-        ESP_LOGI(TAG, "setup WLAN off");
+        ESP_LOGI(TAG, "own WLAN off");
     }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     s_ap_on = on;
+    s_gen++;
     xSemaphoreGive(s_mutex);
 }
 
-static void connect_sta(int64_t now)
+static bool home_on_channel(void);
+
+static int ap_phones(void)
+{
+    wifi_sta_list_t list;
+    return s_ap_on && esp_wifi_ap_get_sta_list(&list) == ESP_OK ? list.num : 0;
+}
+
+/* full: search all channels (needed while the channel is unknown or the router may have moved) */
+static void connect_sta_on(int64_t now, bool full)
 {
     wifi_config_t sta = {0};
     /* the driver fields need no terminator: a 32-byte name or a 64-digit key fills them completely */
     memcpy(sta.sta.ssid, s_ssid, strnlen(s_ssid, sizeof(sta.sta.ssid)));
     memcpy(sta.sta.password, s_pass, strnlen(s_pass, sizeof(sta.sta.password)));
-    sta.sta.channel = s_chan;                  /* known channel: no full scan */
+    sta.sta.channel = full ? 0 : s_chan;       /* known channel: no full scan */
     sta.sta.scan_method = WIFI_FAST_SCAN;
     sta.sta.threshold.authmode = WIFI_AUTH_OPEN;
     sta.sta.pmf_cfg.capable = true;
     esp_wifi_set_config(WIFI_IF_STA, &sta);
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    s_attempt_gen = s_creds_gen;
+    xSemaphoreGive(s_mutex);
     esp_err_t err = esp_wifi_connect();
-    ESP_LOGI(TAG, "connecting to \"%s\" (channel %d): %s", s_ssid, s_chan, esp_err_to_name(err));
+    ESP_LOGI(TAG, "connecting to \"%s\" (channel %d): %s", s_ssid, full ? 0 : s_chan, esp_err_to_name(err));
     s_connecting = err == ESP_OK;
     s_t_connect_end = now + CONNECT_TIMEOUT_US;
     s_t_retry = now + (s_ap_on ? RETRY_SLOW_US : RETRY_FAST_US);
+}
+
+static void connect_sta(int64_t now)
+{
+    connect_sta_on(now, s_chan == 0);
+}
+
+/* A retry while the own WLAN is on: on the known channel, and across all channels only when no phone
+ * would notice, or every FULL_SCAN_US. */
+static void retry_sta(int64_t now)
+{
+    bool phones = ap_phones() > 0;
+    bool full_due = !phones || now >= s_t_full_scan;
+    if (s_chan == 0 && !full_due) {
+        s_t_retry = now + RETRY_SLOW_US;          /* channel unknown: nothing to do without disturbing them */
+        return;
+    }
+    bool full = s_chan == 0 || full_due;
+    if (full && phones) {
+        s_t_full_scan = now + FULL_SCAN_US;
+    }
+    if (!full && !home_on_channel()) {
+        s_t_retry = now + RETRY_SLOW_US;          /* not there: no connect attempt, it would search on */
+        return;
+    }
+    connect_sta_on(now, full);
 }
 
 static void update_scan_cache(void)
@@ -183,6 +262,25 @@ static void update_scan_cache(void)
     xSemaphoreGive(s_mutex);
 }
 
+/* Is the home network on its known channel? A scan of that one channel keeps the radio there, unlike a
+ * connect attempt, which goes on through all channels when the network is missing there. */
+static bool home_on_channel(void)
+{
+    wifi_scan_config_t sc = {
+        .ssid = (uint8_t *)s_ssid,
+        .channel = s_chan,
+        .show_hidden = false,
+        .scan_type = WIFI_SCAN_TYPE_ACTIVE,
+        .scan_time.active = {.min = 50, .max = 120},
+    };
+    uint16_t n = 0;
+    xSemaphoreTake(s_scan_mutex, portMAX_DELAY);
+    bool ok = esp_wifi_scan_start(&sc, true) == ESP_OK && esp_wifi_scan_get_ap_num(&n) == ESP_OK;
+    esp_wifi_clear_ap_list();
+    xSemaphoreGive(s_scan_mutex);
+    return ok && n > 0;
+}
+
 static esp_err_t scan_now(void)
 {
     wifi_scan_config_t sc = {
@@ -208,12 +306,23 @@ static void apply_new_creds(int64_t now)
     if (!pdmx_store_load_wifi(ssid, pass, &chan)) {
         return;
     }
+    if (s_connected && strcmp(ssid, s_ssid) == 0 && strcmp(pass, s_pass) == 0) {
+        ESP_LOGI(TAG, "already in this home network, nothing to do");   /* e.g. "Verbinden" twice */
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        s_switching = false;
+        s_gen++;
+        xSemaphoreGive(s_mutex);
+        return;
+    }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     strlcpy(s_ssid, ssid, sizeof(s_ssid));
     strlcpy(s_pass, pass, sizeof(s_pass));
     s_chan = chan;
     s_has_creds = true;
     s_connected = false;
+    s_err = NULL;                              /* a new attempt: no old failure */
+    s_switching = false;
+    s_gen++;
     xSemaphoreGive(s_mutex);
     esp_wifi_disconnect();
     s_connecting = false;
@@ -240,6 +349,7 @@ static void handle(net_event_t ev, int64_t now)
         if (s_connected) {
             xSemaphoreTake(s_mutex, portMAX_DELAY);
             s_connected = false;
+            s_gen++;
             xSemaphoreGive(s_mutex);
             s_t_fallback = now + FALLBACK_AFTER_US;
             s_t_ap_off = 0;
@@ -256,6 +366,8 @@ static void handle(net_event_t ev, int64_t now)
         }
         xSemaphoreTake(s_mutex, portMAX_DELAY);
         s_connected = true;
+        s_err = NULL;
+        s_gen++;
         xSemaphoreGive(s_mutex);
         s_t_fallback = 0;
         s_t_ap_off = s_ap_on ? now + AP_GRACE_US : 0;
@@ -270,6 +382,10 @@ static void handle(net_event_t ev, int64_t now)
 
     case EV_SCAN_INITIAL:
         scan_now();
+        break;
+
+    case EV_AP_JOIN:
+        s_t_full_scan = now + FULL_SCAN_US;       /* a phone just joined: no full search right away */
         break;
     }
 }
@@ -286,14 +402,19 @@ static void check_deadlines(int64_t now)
         s_connecting = false;
     }
     if (s_has_creds && !s_connected && !s_ap_on && s_t_fallback && now >= s_t_fallback) {
-        ESP_LOGW(TAG, "home network not reachable, opening the setup WLAN as well");
+        ESP_LOGW(TAG, "home network not reachable, opening the own WLAN as well");
         set_ap(true);
         s_t_fallback = 0;
+        s_t_full_scan = now + FULL_SCAN_US;
         scan_now();                            /* network list ready for the settings page */
         s_t_retry = now + RETRY_SLOW_US;
     }
-    if (s_has_creds && !s_connected && !s_connecting && now >= s_t_retry) {
-        connect_sta(now);
+    if (s_has_creds && !s_connected && !s_connecting && !s_t_new_creds && now >= s_t_retry) {
+        if (s_ap_on) {
+            retry_sta(now);
+        } else {
+            connect_sta(now);
+        }
     }
     if (s_connected && s_ap_on && s_t_ap_off && now >= s_t_ap_off) {
         set_ap(false);
@@ -353,7 +474,7 @@ esp_err_t pdmx_net_start(void)
         post(EV_SCAN_INITIAL);
     } else {
         ESP_LOGI(TAG, "home network \"%s\" stored", s_ssid);
-        s_t_fallback = esp_timer_get_time() + FALLBACK_AFTER_US;
+        s_t_fallback = esp_timer_get_time() + FALLBACK_BOOT_US;
     }
     pdmx_dns_start();
 
@@ -366,6 +487,11 @@ esp_err_t pdmx_net_start(void)
     return ESP_OK;
 }
 
+uint32_t pdmx_net_generation(void)
+{
+    return s_gen;
+}
+
 void pdmx_net_get_status(pdmx_net_status_t *st)
 {
     memset(st, 0, sizeof(*st));
@@ -375,7 +501,8 @@ void pdmx_net_get_status(pdmx_net_status_t *st)
         return;
     }
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    bool connected = s_connected, ap = s_ap_on, creds = s_has_creds;
+    bool connected = s_connected && !s_switching, ap = s_ap_on, creds = s_has_creds;
+    st->err = connected ? NULL : s_err;
     strlcpy(st->ssid, creds ? s_ssid : "", sizeof(st->ssid));
     strlcpy(st->ip, connected ? s_sta_ip : PDMX_NET_AP_IP, sizeof(st->ip));
     xSemaphoreGive(s_mutex);
@@ -416,6 +543,14 @@ esp_err_t pdmx_net_set_credentials(const char *ssid, const char *pass)
 {
     esp_err_t err = pdmx_store_save_wifi(ssid, pass);
     if (err == ESP_OK) {
+        /* from now on no old failure may be reported: the page waits for the result of these */
+        xSemaphoreTake(s_mutex, portMAX_DELAY);
+        s_creds_gen++;
+        s_err = NULL;
+        /* until they are applied, "connected" would describe the old data, not the new ones */
+        s_switching = !(s_connected && strcmp(ssid, s_ssid) == 0 && strcmp(pass, s_pass) == 0);
+        s_gen++;
+        xSemaphoreGive(s_mutex);
         post(EV_NEW_CREDS);
     }
     return err;

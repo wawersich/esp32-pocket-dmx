@@ -149,6 +149,7 @@ static char *info_json_locked(void)
         .fps = s_fps,
         .ssid = ns.ssid,
         .mode = ns.mode,
+        .net_err = ns.err,
         .cfg = s_cfg,
         .heap_free = (uint32_t)heap_caps_get_free_size(MALLOC_CAP_8BIT),
         .heap_min = (uint32_t)esp_get_minimum_free_heap_size(),
@@ -421,6 +422,12 @@ static void app_task(void *arg)
             s_state_dirty = false;
             next_state = now + STATE_EVERY_MS * 1000LL;
             state = state_json_locked();
+        }
+        static uint32_t net_gen;
+        uint32_t g = pdmx_net_generation();
+        if (g != net_gen) {                       /* WLAN status changed: tell the phones at once */
+            net_gen = g;
+            next_info = now;
         }
         if (now >= next_info) {
             next_info = now + INFO_EVERY_MS * 1000LL;

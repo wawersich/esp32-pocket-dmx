@@ -97,7 +97,7 @@ static void dns_task(void *arg)
             continue;
         }
         if ((ntohl(from.sin_addr.s_addr) & 0xFFFFFF00) != (ntohl(ip) & 0xFFFFFF00)) {
-            continue;                      /* only devices in the setup WLAN get answers */
+            continue;                      /* only devices in the own WLAN get answers */
         }
         int m = build_answer(rx, n, tx, ip);
         if (m > 0) {

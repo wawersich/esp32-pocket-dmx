@@ -15,7 +15,7 @@ smartphone browser. Built with ESP-IDF.
 - Master dimmer, strobe and blackout
 - Save and recall scenes
 - Restores the last state after power-up
-- Joins your home WiFi; opens its own setup WiFi if no network is configured
+- Joins your home WiFi; opens its own WiFi "Pocket-DMX" when there is none (also for use away from home)
 - Continuous, standard-compliant DMX512 output (ANSI E1.11)
 
 ## Hardware
@@ -67,11 +67,19 @@ idf.py -p /dev/ttyACM0 flash
 
 If flashing fails, hold the BOOT button on the XIAO while plugging in the USB cable.
 
-## First start (planned)
+## First start
 
-1. Connect your phone to the WiFi `Pocket-DMX-Setup`.
-2. Enter your home WiFi name and password on the page that opens.
-3. Reconnect your phone to your home WiFi and open `http://pocket-dmx.local`.
+1. Connect your phone to the WiFi `Pocket-DMX`, password `12345678`.
+2. On the page that opens, enter the name and password of your home WiFi.
+3. Bring the phone back into your home WiFi and open `http://pocket-dmx.local`.
+
+## Without a home network (on the road)
+
+If the node does not find its home network at power-up, it opens its own WiFi
+`Pocket-DMX` (password `12345678`) after about 15 seconds. Connect to it and
+open `http://pocket-dmx.local` or `http://192.168.4.1`. On an iPhone a login
+window appears: choose "Use without Internet". When the home network shows up
+again, the node moves back to it by itself.
 
 ## Restoring the original firmware
 
