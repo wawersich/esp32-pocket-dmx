@@ -97,3 +97,7 @@ Ulrich Radig's firmware can be reinstalled at any time with his
 
 This is an independent hobby project. It is not affiliated with or endorsed by
 Ulrich Radig, Thomann or Fun Generation. Product names belong to their respective owners.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -97,3 +97,7 @@ wieder aufspielen (Chrome oder Edge).
 
 Dies ist ein unabhängiges Hobbyprojekt. Es steht in keiner Verbindung zu Ulrich Radig,
 Thomann oder Fun Generation. Produktnamen gehören ihren jeweiligen Inhabern.
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
