@@ -83,6 +83,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 #scenes .note{grid-column:1/-1;margin:0}
 .scene{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px 9px;min-height:84px;font-size:14px;line-height:1.2}
 .scene.cur{border-color:var(--ink)}
+.scene.chg{border-style:dashed}
 #scbox .acts{position:relative}
 #scbox .acts button{flex:1 1 150px;padding:6px 12px;line-height:1.2}
 .scene{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -381,21 +382,23 @@ function setUndo(text, msg, after, prev) {
   undo = text ? {text, msg, after, prev} : null;
   if (undo) undoT = setTimeout(() => { undo = null; renderSceneUi(); }, 15000);
 }
-// One tile is framed: the loaded scene, i.e. the one loaded or saved last on this phone (it stays
-// framed while the light is changed; "Szene überschreiben" writes to it). If this phone knows
-// none, the first scene that equals the light is framed.
+// Frames (owner, 2026-12-14): at most one tile is framed. With a loaded scene (loaded or saved last on
+// this phone) it is that one: solid while the lamp shows it unchanged, dashed once the light was
+// changed - that is the scene "Szene überschreiben" and "Szene umbenennen" act on. Another scene that
+// happens to equal the light is not framed then. Without a loaded scene, the first scene that equals
+// the light gets the solid frame.
 function markScene() {
-  let k = S.scenes.findIndex(s => s.name === curScene);
-  if (k < 0) k = S.scenes.findIndex(sameScene);
+  const c = S.scenes.findIndex(s => s.name === curScene);
+  const k = c >= 0 ? c : S.scenes.findIndex(sameScene);
+  const dash = c >= 0 && !sameScene(S.scenes[c]);
   document.querySelectorAll('#scenes .scene').forEach(b => {
-    const i = +b.dataset.i, sc = S.scenes[i]; if (!sc) return;
-    const cur = i === k && (sc.name === curScene || sameScene(sc));
-    b.classList.toggle('cur', cur);
-    cur ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
+    const i = +b.dataset.i;
+    b.classList.toggle('cur', i === k);
+    b.classList.toggle('chg', i === k && dash);
+    i === k && !dash ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current');
   });
   renderSceneUi();
 }
-// buttons and the undo bar around the tiles
 function renderSceneUi() {
   $('scover').disabled = $('scren').disabled = !(curScene && sceneBy(curScene));   // both act on the loaded scene
   $('undo').hidden = !undo; $('undotext').textContent = undo ? undo.text : '';
