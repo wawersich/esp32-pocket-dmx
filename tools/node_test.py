@@ -105,7 +105,7 @@ async def main():
     # bad message -> error only to sender
     await a.send(json.dumps({"type": "set", "master": "x"}))
     e = await recv_until(a, lambda m: m["type"] == "error")
-    check("error on bad set", e is not None, e and e.get("msg"))
+    check("error on bad set", e is not None and e.get("code") == "invalid", e)
     # all spots 0x55 for edge-dense self-test
     await a.send(json.dumps({"type": "set", "spot": "all", "rgbw": [85, 85, 85, 85], "dim": 255}))
     await a.send(json.dumps({"type": "set", "master": 85, "strobe": 85, "blackout": False}))
@@ -143,6 +143,10 @@ async def main():
     check("config restored", m is not None)
     st, r = selftest()
     check("self-test after restore", st == 200 and r.get("ok"), r.get("msg") if st == 200 else r)
+    check("self-test answer carries result and limit", st == 200 and r.get("result") == "ok" and r.get("min_gap_limit_us") == 1204, r)
+    # a too short WiFi password is refused before anything is stored
+    st, body = http("POST", "/api/wifi", {"ssid": "x", "pass": "short"})
+    check("wifi: short password -> pass_length", st == 400 and json.loads(body).get("code") == "pass_length", (st, body))
 
     # --- scenes ---
     await a.send(json.dumps({"type": "scene", "op": "save", "name": "Testszene ä"}))
@@ -151,7 +155,7 @@ async def main():
     check("scene saved, broadcast to B", m is not None)
     await a.send(json.dumps({"type": "scene", "op": "load", "name": "nicht da"}))
     e = await recv_until(a, lambda m: m["type"] == "error")
-    check("load unknown scene -> error", e is not None, e and e.get("msg"))
+    check("load unknown scene -> scene_gone", e is not None and e.get("code") == "scene_gone", e)
     # save with explicit values, move, order
     names = lambda m: [s["name"] for s in m["scenes"]]
     has_list = lambda m: m["type"] == "state" and "scenes" in m
@@ -172,10 +176,10 @@ async def main():
     check("move past the end is clamped", m is not None and len(m["scenes"]) == n)
     await a.send(json.dumps({"type": "scene", "op": "move", "name": "nicht da", "to": 0}))
     e = await recv_until(a, lambda m: m["type"] == "error")
-    check("move unknown scene -> error", e is not None, e and e.get("msg"))
+    check("move unknown scene -> scene_gone", e is not None and e.get("code") == "scene_gone", e)
     await a.send(json.dumps({"type": "scene", "op": "save", "name": "x", "master": 1}))
     e = await recv_until(a, lambda m: m["type"] == "error")
-    check("save with incomplete values -> error", e is not None, e and e.get("msg"))
+    check("save with incomplete values -> invalid", e is not None and e.get("code") == "invalid", e)
 
     # a rejected message is answered with an error and the scene list for the sender
     await a.send('{"type":"scene","op":"save","name":"a\\tb"}')
@@ -205,7 +209,7 @@ async def main():
     check("rename keeps content and position", m is not None and names(m)[0] == "Testszene 3" and s3["master"] == 12)
     await a.send(json.dumps({"type": "scene", "op": "rename", "name": "Testszene 3", "new": "Testszene ä"}))
     e = await recv_until(a, lambda m: m["type"] == "error")
-    check("rename to a taken name -> error", e is not None, e and e.get("msg"))
+    check("rename to a taken name -> name_taken", e is not None and e.get("code") == "name_taken", e)
     await a.send(json.dumps({"type": "scene", "op": "rename", "name": "Testszene 3", "new": "Testszene 2"}))
     await recv_until(b, lambda m: has_list(m) and "Testszene 2" in names(m))
 
@@ -283,6 +287,9 @@ async def main():
     info2 = ic.get("info", {}).get("info", {})
     check("free memory with 16 full scenes", info2.get("heap_min", 0) > 40000, f"free {info2.get('heap')}, lowest {info2.get('heap_min')}")
     await c.close()
+    await a.send(json.dumps({"type": "scene", "op": "save", "name": "Voll 99"}))
+    e = await recv_until(a, lambda m: m["type"] == "error")
+    check("17th scene -> scenes_full", e is not None and e.get("code") == "scenes_full", e)
     for nm in made:
         await a.send(json.dumps({"type": "scene", "op": "delete", "name": nm}))
         await recv_until(b, lambda m: has_list(m) and nm not in names(m))

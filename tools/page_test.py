@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""Checks of the web page's two languages, in headless Chromium (demo mode, no node needed).
+
+    python3 tools/page_test.py
+
+- German and English text tables have the same keys and placeholders; no English text is German.
+- "Automatic" picks the language from the browser list; a stored choice wins; a bad stored value is ignored.
+- With English, no German word is left anywhere on the page (also settings, messages, undo bar).
+- Switching at run time keeps the loaded scene, the spot and the tab; written messages follow.
+- The self-test sentence for every result the node can send, in both languages.
+Needs `chromium` and the Python package `websockets` (see readme_screenshots.py).
+"""
+import asyncio
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from readme_screenshots import PAGE, Chrome  # noqa: E402
+
+HOOK = ("window.T={L,t,get lang(){return lang},stText,errText,toast,get curScene(){return curScene},"
+        "get sel(){return sel},get tab(){return tab}};\n")
+START = "applyLang();\nrenderAll();\nconnect();"
+GERMAN = re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|nicht|mit|aus|Szene|Szenen|Farbe|Helligkeit|Gesamt|Speichern|"
+                    r"Einstellungen|Lampe|Kanäle|Rückgängig|Weiß|Suchen|Verbinde|Verbunden|Getrennt|Passwort|Neu|"
+                    r"Gerät|Laufzeit|kurz|stark|mittel|schwach|Abbrechen|Fertig|Hochladen|Startadresse|Paketlänge|"
+                    r"Selbsttest|Heimnetz)\b")
+TEXTS = """(() => { const out = [];
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const n = w.currentNode;
+    if (n.textContent.trim() && !n.parentElement.closest('script,style,#lang')) out.push(n.textContent.trim()); }
+  document.querySelectorAll('[aria-label],[title],[placeholder],[aria-description]').forEach(e =>
+    ['aria-label', 'title', 'placeholder', 'aria-description'].forEach(a => e.hasAttribute(a) && out.push(e.getAttribute(a))));
+  return out; })()"""
+SELFTEST = [  # what the node sends, and the start of the English and German sentence
+    ({"result": "ok", "ok": True, "break_us": 176, "mab_us": 16, "interval_us": 10050, "frames": 7, "mismatches": 0},
+     "DMX signal OK: BREAK 176 µs, MAB 16 µs, interval 10.0 ms, 7 of 7", "DMX-Signal in Ordnung: BREAK 176 µs, MAB 16 µs, Abstand 10,0 ms, 7 von 7"),
+    ({"result": "bad", "ok": False, "break_us": 176, "mab_us": 16, "interval_us": 24300, "frames": 5, "mismatches": 2},
+     "DMX signal faulty: BREAK 176 µs, MAB 16 µs, interval 24.3 ms, 5 of 7", "DMX-Signal fehlerhaft: BREAK 176 µs, MAB 16 µs, Abstand 24,3 ms, 5 von 7"),
+    ({"result": "gap", "ok": False, "min_gap_us": 900, "min_gap_limit_us": 1204},
+     "DMX signal faulty: two frames came too close together (900 µs, at least 1204 µs", "DMX-Signal fehlerhaft: Zwei Pakete kamen zu dicht hintereinander (900 µs, erlaubt sind mindestens 1204 µs"),
+    ({"result": "no_signal", "ok": False}, "No DMX signal", "Kein DMX-Signal"),
+    ({"result": "not_run", "ok": False, "msg": "Self-test could not run (ESP_ERR_NO_MEM)."},
+     "Self-test could not run (ESP_ERR_NO_MEM).", "Selbsttest konnte nicht laufen (ESP_ERR_NO_MEM)."),
+    ({"result": "not_run", "ok": False, "code": "selftest_unavailable", "msg": "x"}, "Self-test not available.", "Selbsttest nicht verfügbar."),
+]
+fails = []
+
+
+def check(name, ok, info=""):
+    print(("PASS " if ok else "FAIL ") + name + ("" if ok else f"  {info}"))
+    if not ok:
+        fails.append(name)
+
+
+async def page(c, url, accept, stored=None):
+    await c.cmd("Emulation.setUserAgentOverride", userAgent="Mozilla/5.0 (Linux; Android 14) Mobile", acceptLanguage=accept)
+    await c.cmd("Page.navigate", url=url)
+    await asyncio.sleep(1.0)
+    await c.js("localStorage.clear()" if stored is None else f"localStorage.clear(); localStorage.setItem('pdmx-lang', {stored!r})")
+    await c.cmd("Page.reload")
+    await asyncio.sleep(1.2)
+
+
+async def main():
+    tmp = tempfile.mkdtemp(prefix="pdmx-page-")
+    src = open(PAGE, encoding="utf-8").read()
+    assert src.count(START) == 1, "start of the page script not found"
+    with open(os.path.join(tmp, "index.html"), "w", encoding="utf-8") as f:
+        f.write(src.replace(START, HOOK + START))
+    url = "file://" + os.path.join(tmp, "index.html")
+    c = Chrome()
+    try:
+        await c.start()
+        await c.cmd("Page.enable")
+        await c.cmd("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+
+        await page(c, url, "de-DE")
+        bad = await c.js("""(() => { const d = T.L.de, e = T.L.en, bad = [];
+          const ph = s => JSON.stringify(String(s).match(/\\{\\d\\}/g) || []);
+          new Set([...Object.keys(d), ...Object.keys(e)]).forEach(k => {
+            if (!(k in d) || !(k in e)) return bad.push('missing ' + k);
+            if (Array.isArray(d[k])) { if (d[k].length !== e[k].length || e[k].some(x => !x)) bad.push('list ' + k); return; }
+            if (!d[k] || !e[k]) bad.push('empty ' + k);
+            if (ph(d[k]) !== ph(e[k])) bad.push('placeholders ' + k); });
+          return bad; })()""")
+        check("tables: same keys, lists and placeholders", bad == [], bad)
+        en = await c.js("Object.values(T.L.en).flat()")
+        check("tables: no German in English texts", not [x for x in en if GERMAN.search(x)], [x for x in en if GERMAN.search(x)])
+
+        for accept, stored, want in [("de-DE", None, "de"), ("de-AT,en", None, "de"), ("en-US", None, "en"), ("fr-FR", None, "en"),
+                                     ("fr-FR,de", None, "de"), ("de-DE", "en", "en"), ("en-US", "de", "de"), ("en-US", "xx", "en")]:
+            await page(c, url, accept, stored)
+            got = await c.js("[T.lang, document.documentElement.lang]")
+            check(f"language: browser {accept}, stored {stored} -> {want}", got == [want, want], got)
+
+        # English page with sheets, messages and undo bar in use
+        await page(c, url, "en-US")
+        await c.js("document.querySelector('#scenes .scene:nth-child(2)').click()")
+        await c.js("T.toast(() => T.errText({code: 'invalid', msg: 'Invalid spot.'}))")
+        await c.js("document.getElementById('scsave').click(); document.getElementById('scname').value = 'Zz';"
+                   "document.getElementById('saveok').click()")
+        await c.js("document.getElementById('gear').click(); document.getElementById('stest').click(); document.getElementById('wscan').click()")
+        await asyncio.sleep(0.4)
+        left = sorted({x for x in await c.js(TEXTS) if GERMAN.search(x)})
+        check("English page: no German word left", not left, left)
+        for sel, want in [("#undotext", "“Zz” saved"), ("#toast", "Invalid message to the node (Invalid spot)."), ("#conn span", "Demo")]:
+            got = await c.js(f"document.querySelector('{sel}').textContent")
+            check(f"English {sel}", got == want, got)
+        for r, en_text, _ in SELFTEST:
+            got = await c.js(f"T.stText({json.dumps(r)})")
+            check(f"English self-test {r['result']}{' ' + r['code'] if 'code' in r else ''}", got.startswith(en_text), got)
+
+        # switch to German while running
+        before = await c.js("[T.curScene, T.sel, T.tab, document.querySelectorAll('#scenes .scene.cur').length]")
+        await c.js("const l = document.getElementById('lang'); l.value = 'de'; l.dispatchEvent(new Event('change'))")
+        await asyncio.sleep(0.2)
+        check("switch keeps scene, spot, tab and frame", await c.js("[T.curScene, T.sel, T.tab, document.querySelectorAll('#scenes .scene.cur').length]") == before)
+        for sel, want in [("#undotext", "„Zz“ gespeichert"), ("#toast", "Ungültige Nachricht an den Node (Invalid spot)."),
+                          ("#stmsg", "Demo: Der Node würde jetzt sein eigenes DMX-Signal nachmessen."), ("#scsave", "Als neue Szene speichern")]:
+            got = await c.js(f"document.querySelector('{sel}').textContent")
+            check(f"German after switch {sel}", got == want, got)
+        check("choice stored on the phone", await c.js("localStorage.getItem('pdmx-lang')") == "de")
+        for r, _, de_text in SELFTEST:
+            got = await c.js(f"T.stText({json.dumps(r)})")
+            check(f"German self-test {r['result']}{' ' + r['code'] if 'code' in r else ''}", got.startswith(de_text), got)
+    finally:
+        await c.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+    print(f"\n{'all passed' if not fails else f'{len(fails)} failed'}")
+    sys.exit(1 if fails else 0)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

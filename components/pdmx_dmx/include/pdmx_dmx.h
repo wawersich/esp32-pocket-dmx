@@ -40,7 +40,9 @@ typedef struct {
     uint32_t interval_us;             /* typical (median) break-to-break time measured */
     uint32_t min_gap_us;              /* shortest break-to-break time measured */
     uint16_t slots;                   /* data slots per frame expected */
-    char msg[200];                    /* German summary for the user */
+    uint32_t min_gap_limit_us;        /* shortest break-to-break time the standard allows */
+    const char *result;               /* "ok", "bad", "no_signal", "gap" or "not_run" (page builds its text) */
+    char msg[200];                    /* English summary for logs and as fallback */
 } pdmx_selftest_t;
 
 /* Measure timing (RMT) and compare data (UART2) on GPIO4. Blocks for a few frames. */

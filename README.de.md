@@ -1,19 +1,24 @@
 # esp32-pocket-dmx
 
+<p align="center"><img src="docs/images/screenshot-de.png" alt="Bedienseite am Handy: Spot mit Farbsequenz und Szenen" width="640"></p>
+
 ESP32-S3-Firmware für einen WLAN-DMX512-Node: eine RGBW-LED-Bar mit 4 Spots per
 Smartphone-Browser steuern. Gebaut mit ESP-IDF.
 
 [English version](README.md)
 
-> **Stand: in Arbeit.** Die Firmware ist noch nicht geschrieben. Dieses README beschreibt
-> die Hardware und das geplante Verhalten.
+> **Stand: in Benutzung, wird weiterentwickelt.** Firmware-Update über WLAN gibt es noch nicht;
+> geflasht wird über USB.
 
-## Funktionen (geplant für Version 1)
+## Funktionen
 
-- Webseite fürs Smartphone, direkt vom Node ausgeliefert – keine App nötig
-- Jeder der 4 Spots einzeln in Rot, Grün, Blau und Weiß einstellbar, oder alle gekoppelt
+- Webseite fürs Smartphone, direkt vom Node ausgeliefert – keine App nötig; auf Deutsch oder Englisch
+  (richtet sich nach dem Browser, in den Einstellungen umstellbar)
+- Jeder der 4 Spots einzeln in Rot, Grün, Blau und Weiß mit eigener Helligkeit, oder alle Spots gleich
+- Farbsequenzen pro Spot: mehrere Farben mit eigener Zeit pro Farbe und Überblenden
 - Gesamthelligkeit, Strobe und Blackout
-- Szenen speichern und abrufen
+- Szenen speichern, abrufen, umbenennen und sortieren (Kacheln ziehen); 15 Sekunden rückgängig machbar
+- Weiß-Abgleich, damit eine Farbe gleich hell bleibt, wenn die weißen LEDs bei blassen Farben helfen
 - Stellt nach dem Einschalten den letzten Zustand wieder her
 - Wählt sich ins Heimnetz ein; ohne Heimnetz öffnet er ein eigenes WLAN „Pocket-DMX“ (auch für unterwegs)
 - Durchgehende, normgerechte DMX512-Ausgabe (ANSI E1.11)

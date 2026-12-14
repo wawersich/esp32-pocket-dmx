@@ -954,8 +954,8 @@ static void test_json_info_and_error(void)
     cJSON_Delete(root);
     free(js);
 
-    js = pdmx_json_error("Höchstens 16 Szenen.");
-    TEST_ASSERT_EQUAL_STRING("{\"type\":\"error\",\"msg\":\"Höchstens 16 Szenen.\"}", js);
+    js = pdmx_json_error("scenes_full", "At most 16 scenes.");
+    TEST_ASSERT_EQUAL_STRING("{\"type\":\"error\",\"code\":\"scenes_full\",\"msg\":\"At most 16 scenes.\"}", js);
     free(js);
 }
 

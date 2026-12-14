@@ -158,109 +158,110 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
 <main>
 <header>
   <h1>Pocket DMX</h1>
-  <div id="conn"><i></i><span>Verbinde …</span></div>
-  <button class="icon" id="gear" aria-label="Einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <div id="conn"><i></i><span data-i18n="conn_wait">Verbinde …</span></div>
+  <button class="icon" id="gear" data-i18n-attr="aria-label:settings" aria-label="Einstellungen"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
-<div class="demo" id="demo" hidden>Demo – ohne Node, alle Werte simuliert.</div>
+<div class="demo" id="demo" data-i18n="demo_note" hidden>Demo – ohne Node, alle Werte simuliert.</div>
 
 <div id="stage">
   <div id="flag"></div>
   <div id="bar"></div>
-  <div id="selrow"><button id="all" aria-pressed="false">Alle Spots gleich</button><button id="play" hidden></button><button id="blackout" aria-pressed="false">Blackout</button></div>
+  <div id="selrow"><button id="all" aria-pressed="false" data-i18n="all">Alle Spots gleich</button><button id="play" hidden></button><button id="blackout" aria-pressed="false">Blackout</button></div>
 </div>
 
 <section>
   <h2 id="edtitle">Spot 1</h2>
   <div id="dots"></div>
   <div id="seqopt" hidden>
-    <div class="row"><label for="seqt">Zeit pro Farbe</label><input type="range" id="seqt" min="0" max="100"><output id="seqtv"></output></div>
-    <div class="row"><label for="seqf">Überblenden</label><input type="range" id="seqf" min="0" max="100"><output id="seqfv"></output></div>
+    <div class="row"><label for="seqt" data-i18n="seq_t">Zeit pro Farbe</label><input type="range" id="seqt" min="0" max="100"><output id="seqtv"></output></div>
+    <div class="row"><label for="seqf" data-i18n="seq_f">Überblenden</label><input type="range" id="seqf" min="0" max="100"><output id="seqfv"></output></div>
   </div>
-  <div class="row"><label for="dim">Helligkeit</label><input type="range" id="dim" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="dimv"></output></div>
+  <div class="row"><label for="dim" data-i18n="dim">Helligkeit</label><input type="range" id="dim" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="dimv"></output></div>
   <div class="tabs" id="tabs">
-    <button data-t="kreis">Kreis</button><button data-t="flaeche">Fläche</button><button data-t="leisten">Leisten</button><button data-t="weiss">Weiß</button><button data-t="felder">Felder</button><button data-t="regler">RGBW</button>
+    <button data-t="kreis" data-i18n="tab_kreis">Kreis</button><button data-t="flaeche" data-i18n="tab_flaeche">Fläche</button><button data-t="leisten" data-i18n="tab_leisten">Leisten</button><button data-t="weiss" data-i18n="tab_weiss">Weiß</button><button data-t="felder" data-i18n="tab_felder">Felder</button><button data-t="regler">RGBW</button>
   </div>
-  <div class="pane" data-p="kreis"><div id="wheel" class="pick" role="slider" aria-label="Farbkreis" tabindex="0"><i class="mk"></i></div></div>
-  <div class="pane" data-p="flaeche"><div id="area" class="pick" role="slider" aria-label="Farbfläche" tabindex="0"><i class="mk"></i></div><div class="note axis"><span>kräftig oben</span><span>blass unten</span></div></div>
+  <div class="pane" data-p="kreis"><div id="wheel" class="pick" role="slider" data-i18n-attr="aria-label:wheel" aria-label="Farbkreis" tabindex="0"><i class="mk"></i></div></div>
+  <div class="pane" data-p="flaeche"><div id="area" class="pick" role="slider" data-i18n-attr="aria-label:area" aria-label="Farbfläche" tabindex="0"><i class="mk"></i></div><div class="note axis"><span data-i18n="area_top">kräftig oben</span><span data-i18n="area_bottom">blass unten</span></div></div>
   <div class="pane" data-p="leisten">
-    <div class="row"><label for="hue">Farbton</label><input type="range" id="hue" min="0" max="359" style="--t:linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)"><output id="huev"></output></div>
-    <div class="row"><label for="sat">Sättigung</label><input type="range" id="sat" min="0" max="100"><output id="satv"></output></div>
+    <div class="row"><label for="hue" data-i18n="hue">Farbton</label><input type="range" id="hue" min="0" max="359" style="--t:linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)"><output id="huev"></output></div>
+    <div class="row"><label for="sat" data-i18n="sat">Sättigung</label><input type="range" id="sat" min="0" max="100"><output id="satv"></output></div>
   </div>
   <div class="pane" data-p="weiss">
-    <div class="row"><label for="ct">Weißton</label><input type="range" id="ct" min="0" max="100" style="--t:linear-gradient(90deg,#ffa64d,#fff6e8,#d6e4ff)"><output id="ctv"></output></div>
-    <div class="note axis"><span>warm wie Kerzenlicht</span><span>kalt wie Tageslicht</span></div>
+    <div class="row"><label for="ct" data-i18n="ct">Weißton</label><input type="range" id="ct" min="0" max="100" style="--t:linear-gradient(90deg,#ffa64d,#fff6e8,#d6e4ff)"><output id="ctv"></output></div>
+    <div class="note axis"><span data-i18n="ct_warm">warm wie Kerzenlicht</span><span data-i18n="ct_cold">kalt wie Tageslicht</span></div>
   </div>
   <div class="pane" data-p="felder"><div class="sw" id="sw"></div></div>
   <div class="pane" data-p="regler"><div id="chans"></div></div>
-  <label class="auto" id="autow"><input type="checkbox" id="auto" checked> Weiß-LEDs für blasse Farben nutzen</label>
-  <div class="row" id="vrow"><label for="vsl">Farbe</label><input type="range" id="vsl" min="0" max="255"><output id="vslv"></output></div>
-  <div class="row" id="wrow"><label for="wsl">Weiß</label><input type="range" id="wsl" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff4e0)"><output id="wslv"></output></div>
+  <label class="auto" id="autow"><input type="checkbox" id="auto" checked> <span data-i18n="auto">Weiß-LEDs für blasse Farben nutzen</span></label>
+  <div class="row" id="vrow"><label for="vsl" data-i18n="v">Farbe</label><input type="range" id="vsl" min="0" max="255"><output id="vslv"></output></div>
+  <div class="row" id="wrow"><label for="wsl" data-i18n="white">Weiß</label><input type="range" id="wsl" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff4e0)"><output id="wslv"></output></div>
   <p class="note" id="readout"></p>
 </section>
 
 <section>
-  <div class="row"><label for="master">Gesamt</label><input type="range" id="master" min="0" max="255"><output id="masterv"></output></div>
+  <div class="row"><label for="master" data-i18n="master">Gesamt</label><input type="range" id="master" min="0" max="255"><output id="masterv"></output></div>
   <div class="row"><label for="strobe">Strobe</label><input type="range" id="strobe" min="0" max="255"><output id="strobev"></output></div>
 </section>
 
 <section id="scbox">
-  <h2>Szenen</h2>
+  <h2 data-i18n="scenes">Szenen</h2>
   <div id="scenes"></div>
-  <div class="acts"><button id="scsave">Als neue Szene speichern</button><button id="scover">Szene überschreiben</button><button id="scren">Szene umbenennen</button>
-    <div id="sctrash" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Zum Löschen hierher ziehen</div></div>
+  <div class="acts"><button id="scsave" data-i18n="sc_save">Als neue Szene speichern</button><button id="scover" data-i18n="sc_over">Szene überschreiben</button><button id="scren" data-i18n="sc_ren">Szene umbenennen</button>
+    <div id="sctrash" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span data-i18n="sc_trash">Zum Löschen hierher ziehen</span></div></div>
 </section>
 </main>
 
-<div id="undo" role="status" hidden><span id="undotext"></span><button id="undobtn">Rückgängig</button></div>
+<div id="undo" role="status" hidden><span id="undotext"></span><button id="undobtn" data-i18n="undo">Rückgängig</button></div>
 
 <div class="sheet" id="savesheet"><div>
-  <div class="shead"><h2 id="savetitle">Neue Szene</h2><button id="savex">Abbrechen</button></div>
-  <label for="scname" class="note">Name</label>
+  <div class="shead"><h2 id="savetitle">Neue Szene</h2><button id="savex" data-i18n="cancel">Abbrechen</button></div>
+  <label for="scname" class="note" data-i18n="name">Name</label>
   <input type="text" id="scname" maxlength="24" autocomplete="off">
-  <p class="note" id="scwarn" hidden>Eine Szene mit diesem Namen gibt es schon.</p>
-  <div class="acts"><button id="saveok" aria-pressed="true">Speichern</button></div>
+  <p class="note" id="scwarn" data-i18n="err_name_taken" hidden>Eine Szene mit diesem Namen gibt es schon.</p>
+  <div class="acts"><button id="saveok" aria-pressed="true" data-i18n="save">Speichern</button></div>
 </div></div>
 
 <div class="sheet" id="setsheet"><div>
-  <div class="shead"><h2>Einstellungen</h2><button id="setx">Fertig</button></div>
+  <div class="shead"><h2 data-i18n="settings">Einstellungen</h2><button id="setx" data-i18n="done">Fertig</button></div>
+  <div class="row" style="grid-template-columns:auto 11em"><label for="lang">Sprache · Language</label><select id="lang"><option value="auto" data-i18n="lang_auto">Automatisch</option><option value="de" lang="de">Deutsch</option><option value="en" lang="en">English</option></select></div>
 
-  <h3>WLAN</h3>
+  <h3 data-i18n="wifi">WLAN</h3>
   <div class="note" id="wifistate"></div>
   <div id="nets"></div>
-  <div style="margin-top:8px"><label for="wpass" class="note">Passwort</label><span class="pw"><input type="password" id="wpass" autocomplete="off"><button class="eye" data-for="wpass" aria-label="Passwort anzeigen" aria-pressed="false"></button></span></div>
-  <div class="acts"><button id="wscan">Suchen</button><button id="wjoin" aria-pressed="true">Verbinden</button></div>
+  <div style="margin-top:8px"><label for="wpass" class="note" data-i18n="pass">Passwort</label><span class="pw"><input type="password" id="wpass" autocomplete="off"><button class="eye" data-for="wpass" aria-pressed="false"></button></span></div>
+  <div class="acts"><button id="wscan" data-i18n="scan">Suchen</button><button id="wjoin" aria-pressed="true" data-i18n="join">Verbinden</button></div>
   <p class="note" id="wmsg"></p>
 
   <h3>DMX</h3>
-  <div class="row" style="grid-template-columns:auto 6em"><label for="addr">Startadresse</label><input type="number" id="addr" min="1" max="495" inputmode="numeric"></div>
+  <div class="row" style="grid-template-columns:auto 6em"><label for="addr" data-i18n="addr">Startadresse</label><input type="number" id="addr" min="1" max="495" inputmode="numeric"></div>
   <p class="note" id="addrnote"></p>
   <div id="mon"></div>
-  <div class="row" style="grid-template-columns:auto 11em;margin-top:8px"><label for="frame">Paketlänge</label><select id="frame"><option value="short">kurz</option><option value="full">volle 512 Kanäle</option></select></div>
-  <div class="row" style="grid-template-columns:auto 11em"><label for="rate">Rate</label><select id="rate"></select></div>
-  <p class="note">„Kurz“ sendet nur die nötigen Kanäle und erlaubt eine höhere Rate. „Volle 512 Kanäle“ nur wählen, wenn ein Gerät mit kurzen Paketen nicht zurechtkommt.</p>
-  <div class="acts"><button id="stest">Selbsttest</button></div>
+  <div class="row" style="grid-template-columns:auto 11em;margin-top:8px"><label for="frame" data-i18n="frame">Paketlänge</label><select id="frame"><option value="short" data-i18n="frame_short">kurz</option><option value="full" data-i18n="frame_full">volle 512 Kanäle</option></select></div>
+  <div class="row" style="grid-template-columns:auto 11em"><label for="rate" data-i18n="rate">Rate</label><select id="rate"></select></div>
+  <p class="note" data-i18n="frame_note">„Kurz“ sendet nur die nötigen Kanäle und erlaubt eine höhere Rate. „Volle 512 Kanäle“ nur wählen, wenn ein Gerät mit kurzen Paketen nicht zurechtkommt.</p>
+  <div class="acts"><button id="stest" data-i18n="selftest">Selbsttest</button></div>
   <p class="note" id="stmsg"></p>
 
-  <h3>Weiß-LEDs abgleichen</h3>
-  <p class="note">Die weißen LEDs sind meist dunkler als Rot, Grün und Blau zusammen und haben einen eigenen Farbton. Stell hier die Mischung ein, die so aussieht wie die voll aufgedrehten weißen LEDs. Dann bleibt eine Farbe gleich hell, wenn „Weiß-LEDs für blasse Farben nutzen“ an ist.</p>
-  <div class="row"><label for="calR">Rot</label><input type="range" id="calR" data-c="0" min="0" max="255" style="--t:linear-gradient(90deg,#000,#ff2a2a)"><output id="calRv"></output></div>
-  <div class="row"><label for="calG">Grün</label><input type="range" id="calG" data-c="1" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2aff5a)"><output id="calGv"></output></div>
-  <div class="row"><label for="calB">Blau</label><input type="range" id="calB" data-c="2" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2a6bff)"><output id="calBv"></output></div>
-  <div class="row"><label for="calH">Helligkeit</label><input type="range" id="calH" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="calHv"></output></div>
-  <div class="acts"><button id="calshow" aria-pressed="false">Vergleich an der Lampe zeigen</button><button id="calsave">Speichern</button></div>
+  <h3 data-i18n="cal">Weiß-LEDs abgleichen</h3>
+  <p class="note" data-i18n="cal_note">Die weißen LEDs sind meist dunkler als Rot, Grün und Blau zusammen und haben einen eigenen Farbton. Stell hier die Mischung ein, die so aussieht wie die voll aufgedrehten weißen LEDs. Dann bleibt eine Farbe gleich hell, wenn „Weiß-LEDs für blasse Farben nutzen“ an ist.</p>
+  <div class="row"><label for="calR" data-i18n="red">Rot</label><input type="range" id="calR" data-c="0" min="0" max="255" style="--t:linear-gradient(90deg,#000,#ff2a2a)"><output id="calRv"></output></div>
+  <div class="row"><label for="calG" data-i18n="green">Grün</label><input type="range" id="calG" data-c="1" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2aff5a)"><output id="calGv"></output></div>
+  <div class="row"><label for="calB" data-i18n="blue">Blau</label><input type="range" id="calB" data-c="2" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2a6bff)"><output id="calBv"></output></div>
+  <div class="row"><label for="calH" data-i18n="dim">Helligkeit</label><input type="range" id="calH" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="calHv"></output></div>
+  <div class="acts"><button id="calshow" aria-pressed="false" data-i18n="cal_show">Vergleich an der Lampe zeigen</button><button id="calsave" data-i18n="save">Speichern</button></div>
   <p class="note" id="calmsg" hidden></p>
-  <p class="note" id="calnote" hidden>Spot 1 und 2 zeigen jetzt die weißen LEDs, Spot 3 und 4 die Mischung. Regler bewegen, bis beide Seiten gleich aussehen. Danach den Vergleich wieder ausschalten.</p>
+  <p class="note" id="calnote" data-i18n="cal_on" hidden>Spot 1 und 2 zeigen jetzt die weißen LEDs, Spot 3 und 4 die Mischung. Regler bewegen, bis beide Seiten gleich aussehen. Danach den Vergleich wieder ausschalten.</p>
 
-  <h3>Firmware-Update</h3>
+  <h3 data-i18n="fw">Firmware-Update</h3>
   <input type="file" id="fw" accept=".bin" style="font-size:16px;margin-bottom:8px;width:100%">
-  <label for="fwpass" class="note">Update-Passwort</label><span class="pw"><input type="password" id="fwpass" autocomplete="off"><button class="eye" data-for="fwpass" aria-label="Passwort anzeigen" aria-pressed="false"></button></span>
-  <div class="acts"><button id="fwgo" aria-pressed="true">Hochladen</button></div>
+  <label for="fwpass" class="note" data-i18n="fw_pass">Update-Passwort</label><span class="pw"><input type="password" id="fwpass" autocomplete="off"><button class="eye" data-for="fwpass" aria-pressed="false"></button></span>
+  <div class="acts"><button id="fwgo" aria-pressed="true" data-i18n="fw_go">Hochladen</button></div>
   <progress id="fwprog" max="100" value="0" hidden></progress>
   <p class="note" id="fwmsg"></p>
 
-  <h3>Gerät</h3>
+  <h3 data-i18n="device">Gerät</h3>
   <dl id="info"></dl>
-  <div class="acts"><button id="reboot">Neu starten</button></div>
+  <div class="acts"><button id="reboot" data-i18n="reboot">Neu starten</button></div>
 </div></div>
 
 <div id="toast" role="status"></div>
@@ -284,8 +285,165 @@ const JH = {'Content-Type': 'application/json'};   // the node only accepts JSON
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const CH = [['R','Rot','#ff2a2a'],['G','Grün','#2aff5a'],['B','Blau','#2a6bff'],['W','Weiß','#fff4e0']];
-const SWATCH = [               // one row each: warm colours, cool colours, pastels, whites
+// ---------- languages ----------
+// Every fixed text of the page in German and English. {0}, {1} are filled in by t(); q() puts a
+// name in the quotes of the language. Scene names stay as the user wrote them.
+const L = {
+de: {
+  conn_wait: 'Verbinde …', conn_ok: 'Verbunden', conn_off: 'Getrennt', conn_demo: 'Demo',
+  settings: 'Einstellungen', done: 'Fertig', demo_note: 'Demo – ohne Node, alle Werte simuliert.',
+  all: 'Alle Spots gleich', all_title: 'Alle Spots', play_stop: 'Farbwechsel anhalten', play_go: 'Farbwechsel abspielen',
+  strobe_on: 'Strobe aktiv', off: 'aus',
+  seq_t: 'Zeit pro Farbe', seq_f: 'Überblenden', dim: 'Helligkeit', colour_n: 'Farbe {0}', colour_add: 'Farbe hinzufügen',
+  tab_kreis: 'Kreis', tab_flaeche: 'Fläche', tab_leisten: 'Leisten', tab_weiss: 'Weiß', tab_felder: 'Felder',
+  wheel: 'Farbkreis', area: 'Farbfläche', area_top: 'kräftig oben', area_bottom: 'blass unten',
+  hue: 'Farbton', sat: 'Sättigung', ct: 'Weißton', ct_warm: 'warm wie Kerzenlicht', ct_cold: 'kalt wie Tageslicht',
+  ct_w: 'warm', ct_n: 'neutral', ct_c: 'kalt',
+  auto: 'Weiß-LEDs für blasse Farben nutzen', v: 'Farbe', red: 'Rot', green: 'Grün', blue: 'Blau', white: 'Weiß',
+  readout: 'Gesendet: Rot {0} · Grün {1} · Blau {2} · Weiß {3}',
+  sw: ['Rot', 'Orange', 'Bernstein', 'Gelb', 'Limette', 'Grün', 'Cyan', 'Blau', 'Lila', 'Magenta',
+       'Pfirsich', 'Mint', 'Hellblau', 'Lavendel', 'Rosa', 'Kerzenlicht', 'Warmweiß', 'Neutralweiß', 'Kaltweiß', 'Volles Weiß'],
+  master: 'Gesamt', scenes: 'Szenen', no_scenes: 'Noch keine Szenen gespeichert.', with_seq: 'mit Farbwechsel',
+  sc_save: 'Als neue Szene speichern', sc_over: 'Szene überschreiben', sc_ren: 'Szene umbenennen',
+  sc_trash: 'Zum Löschen hierher ziehen', undo: 'Rückgängig', new_scene: 'Neue Szene', cancel: 'Abbrechen',
+  name: 'Name', save: 'Speichern',
+  u_deleted: '{0} gelöscht', u_over: '{0} überschrieben', u_saved: '{0} gespeichert', u_renamed: '{0} heißt jetzt {1}',
+  no_conn: 'Keine Verbindung zum Node.',
+  err_scenes_full: 'Höchstens 16 Szenen. Bitte erst eine löschen.', err_name_taken: 'Eine Szene mit diesem Namen gibt es schon.',
+  err_scene_gone: 'Diese Szene gibt es nicht mehr.', err_store_scene: 'Szene konnte nicht dauerhaft gespeichert werden.',
+  err_store_config: 'Einstellung konnte nicht dauerhaft gespeichert werden.', err_pass_length: 'Das Passwort muss 8 bis 63 Zeichen lang sein.',
+  err_store_wifi: 'Speichern im Node fehlgeschlagen.', err_invalid: 'Ungültige Nachricht an den Node ({0}).',
+  err_other: 'Der Node hat abgelehnt: {0}',
+  lang_auto: 'Automatisch',
+  wifi: 'WLAN', pass: 'Passwort', pass_show: 'Passwort anzeigen', pass_hide: 'Passwort verbergen', scan: 'Suchen', join: 'Verbinden',
+  w_ap: 'Eigenes WLAN „Pocket-DMX“ aktiv. Bitte das Heimnetz wählen.',
+  w_apsta: 'Heimnetz {0} nicht erreichbar – eigenes WLAN „Pocket-DMX“ aktiv.', w_sta: 'Verbunden mit {0}.',
+  sig_hi: 'stark', sig_mid: 'mittel', sig_lo: 'schwach',
+  scanning: 'Suche Netzwerke …', demo_nets: 'Beispielnetze (Demo).', no_nets: 'Keine Netzwerke gefunden.', scan_failed: 'Suche fehlgeschlagen.',
+  demo_home: 'Heimnetz', demo_guest: 'Heimnetz-Gast', demo_neighbour: 'Nachbar-WLAN',
+  j_trying: 'Verbinde mit {0} …',
+  j_lost: 'Verbindung zum Node unterbrochen – vermutlich ist er jetzt in {0}. Wechsle mit dem Handy in dieses Netz und öffne http://pocket-dmx.local.',
+  j_still: 'Noch keine Verbindung mit {0}. Der Node versucht es weiter. Stimmt das Passwort?',
+  j_ok: 'Verbunden mit {0} (Adresse {1}).',
+  j_ok_own: ' Das eigene WLAN des Nodes geht in 30 Sekunden aus. Wechsle mit dem Handy ins Heimnetz und öffne http://pocket-dmx.local.',
+  j_auth: 'Keine Verbindung mit {0}: Das Passwort stimmt vermutlich nicht.', j_notfound: '{0} nicht gefunden. Ist das Netz in Reichweite?',
+  j_other: 'Keine Verbindung mit {0}.', j_pick: 'Bitte zuerst ein Netzwerk wählen.', j_saving: 'Speichere …',
+  j_failed: 'Speichern fehlgeschlagen.', j_noanswer: 'Keine Antwort vom Node. Bitte prüfen, ob er unter http://pocket-dmx.local erreichbar ist.',
+  addr: 'Startadresse', addr_note: 'Belegt die DMX-Kanäle {0}–{1}. An der Lampe: Adresse d.{2}, Modus 18ch.',
+  frame: 'Paketlänge', frame_short: 'kurz', frame_full: 'volle 512 Kanäle', rate: 'Rate', limited: ' (begrenzt)',
+  frame_note: '„Kurz“ sendet nur die nötigen Kanäle und erlaubt eine höhere Rate. „Volle 512 Kanäle“ nur wählen, wenn ein Gerät mit kurzen Paketen nicht zurechtkommt.',
+  selftest: 'Selbsttest', st_demo: 'Demo: Der Node würde jetzt sein eigenes DMX-Signal nachmessen.', st_busy: 'Messe …',
+  st_unreachable: 'Selbsttest nicht erreichbar.', st_unavailable: 'Selbsttest nicht verfügbar.', st_not_run: 'Selbsttest konnte nicht laufen ({0}).',
+  st_no_signal: 'Kein DMX-Signal am Ausgang gemessen.',
+  st_gap: 'DMX-Signal fehlerhaft: Zwei Pakete kamen zu dicht hintereinander ({0} µs, erlaubt sind mindestens {1} µs).',
+  st_ok: 'DMX-Signal in Ordnung', st_bad: 'DMX-Signal fehlerhaft',
+  st_values: '{0}: BREAK {1} µs, MAB {2} µs, Abstand {3} ms, {4} von {5} Paketen fehlerfrei. Gemessen am Chip, ohne Kabel und Lampe.',
+  cal: 'Weiß-LEDs abgleichen',
+  cal_note: 'Die weißen LEDs sind meist dunkler als Rot, Grün und Blau zusammen und haben einen eigenen Farbton. Stell hier die Mischung ein, die so aussieht wie die voll aufgedrehten weißen LEDs. Dann bleibt eine Farbe gleich hell, wenn „Weiß-LEDs für blasse Farben nutzen“ an ist.',
+  cal_show: 'Vergleich an der Lampe zeigen', cal_saved: 'Gespeichert.',
+  cal_on: 'Spot 1 und 2 zeigen jetzt die weißen LEDs, Spot 3 und 4 die Mischung. Regler bewegen, bis beide Seiten gleich aussehen. Danach den Vergleich wieder ausschalten.',
+  fw: 'Firmware-Update', fw_pass: 'Update-Passwort', fw_go: 'Hochladen', fw_pick: 'Bitte eine Firmware-Datei (.bin) wählen.',
+  fw_up: 'Lade hoch …', fw_demo: 'Demo: Update geprüft. Der Node würde jetzt neu starten.', fw_ok: 'Update erfolgreich. Der Node startet neu.',
+  fw_badpass: 'Falsches Update-Passwort.', fw_later: 'Update über WLAN kommt in einer späteren Version.', fw_failed: 'Update fehlgeschlagen.',
+  fw_lost: 'Verbindung abgebrochen.', reboot_demo: 'Demo: Der Node würde jetzt neu starten.',
+  device: 'Gerät', reboot: 'Neu starten',
+  i_ip: 'IP-Adresse', i_wifi: 'WLAN', i_signal: 'Signal', i_temp: 'Temperatur', i_up: 'Laufzeit', i_rate: 'DMX-Rate',
+  d_warm: 'Warmweiß', d_sunset: 'Sonnenuntergang', d_party: 'Party',
+},
+en: {
+  conn_wait: 'Connecting …', conn_ok: 'Connected', conn_off: 'Disconnected', conn_demo: 'Demo',
+  settings: 'Settings', done: 'Done', demo_note: 'Demo – no node, all values simulated.',
+  all: 'All spots the same', all_title: 'All spots', play_stop: 'Stop colour changes', play_go: 'Play colour changes',
+  strobe_on: 'Strobe on', off: 'off',
+  seq_t: 'Time per colour', seq_f: 'Fade', dim: 'Brightness', colour_n: 'Colour {0}', colour_add: 'Add colour',
+  tab_kreis: 'Wheel', tab_flaeche: 'Field', tab_leisten: 'Bars', tab_weiss: 'White', tab_felder: 'Tiles',
+  wheel: 'Colour wheel', area: 'Colour field', area_top: 'vivid at the top', area_bottom: 'pale at the bottom',
+  hue: 'Hue', sat: 'Saturation', ct: 'White tone', ct_warm: 'warm like candlelight', ct_cold: 'cool like daylight',
+  ct_w: 'warm', ct_n: 'neutral', ct_c: 'cool',
+  auto: 'Use white LEDs for pale colours', v: 'Colour', red: 'Red', green: 'Green', blue: 'Blue', white: 'White',
+  readout: 'Sent: red {0} · green {1} · blue {2} · white {3}',
+  sw: ['Red', 'Orange', 'Amber', 'Yellow', 'Lime', 'Green', 'Cyan', 'Blue', 'Purple', 'Magenta',
+       'Peach', 'Mint', 'Light blue', 'Lavender', 'Pink', 'Candlelight', 'Warm white', 'Neutral white', 'Cool white', 'Full white'],
+  master: 'Master', scenes: 'Scenes', no_scenes: 'No scenes saved yet.', with_seq: 'with colour changes',
+  sc_save: 'Save as new scene', sc_over: 'Overwrite scene', sc_ren: 'Rename scene',
+  sc_trash: 'Drag here to delete', undo: 'Undo', new_scene: 'New scene', cancel: 'Cancel',
+  name: 'Name', save: 'Save',
+  u_deleted: '{0} deleted', u_over: '{0} overwritten', u_saved: '{0} saved', u_renamed: '{0} is now {1}',
+  no_conn: 'No connection to the node.',
+  err_scenes_full: 'At most 16 scenes. Please delete one first.', err_name_taken: 'A scene with this name already exists.',
+  err_scene_gone: 'This scene no longer exists.', err_store_scene: 'The scene could not be stored permanently.',
+  err_store_config: 'The setting could not be stored permanently.', err_pass_length: 'The password must be 8 to 63 characters long.',
+  err_store_wifi: 'Saving on the node failed.', err_invalid: 'Invalid message to the node ({0}).',
+  err_other: 'The node refused: {0}',
+  lang_auto: 'Automatic',
+  wifi: 'WiFi', pass: 'Password', pass_show: 'Show password', pass_hide: 'Hide password', scan: 'Scan', join: 'Connect',
+  w_ap: 'Own WiFi “Pocket-DMX” is on. Please choose your home network.',
+  w_apsta: 'Home network {0} not reachable – own WiFi “Pocket-DMX” is on.', w_sta: 'Connected to {0}.',
+  sig_hi: 'strong', sig_mid: 'medium', sig_lo: 'weak',
+  scanning: 'Searching for networks …', demo_nets: 'Example networks (demo).', no_nets: 'No networks found.', scan_failed: 'Search failed.',
+  demo_home: 'Home', demo_guest: 'Home-Guest', demo_neighbour: 'Neighbour-WiFi',
+  j_trying: 'Connecting to {0} …',
+  j_lost: 'Lost the connection to the node – it is probably in {0} now. Switch your phone to that network and open http://pocket-dmx.local.',
+  j_still: 'Not connected to {0} yet. The node keeps trying. Is the password right?',
+  j_ok: 'Connected to {0} (address {1}).',
+  j_ok_own: ' The node’s own WiFi turns off in 30 seconds. Switch your phone to the home network and open http://pocket-dmx.local.',
+  j_auth: 'Could not connect to {0}: the password is probably wrong.', j_notfound: '{0} not found. Is the network in range?',
+  j_other: 'Could not connect to {0}.', j_pick: 'Please choose a network first.', j_saving: 'Saving …',
+  j_failed: 'Saving failed.', j_noanswer: 'No answer from the node. Please check that it is reachable at http://pocket-dmx.local.',
+  addr: 'Start address', addr_note: 'Uses DMX channels {0}–{1}. On the fixture: address d.{2}, mode 18ch.',
+  frame: 'Frame length', frame_short: 'short', frame_full: 'full 512 channels', rate: 'Rate', limited: ' (limited)',
+  frame_note: '“Short” sends only the channels needed and allows a higher rate. Choose “full 512 channels” only if a device cannot handle short frames.',
+  selftest: 'Self-test', st_demo: 'Demo: the node would now measure its own DMX signal.', st_busy: 'Measuring …',
+  st_unreachable: 'Could not reach the self-test.', st_unavailable: 'Self-test not available.', st_not_run: 'Self-test could not run ({0}).',
+  st_no_signal: 'No DMX signal measured at the output.',
+  st_gap: 'DMX signal faulty: two frames came too close together ({0} µs, at least {1} µs allowed).',
+  st_ok: 'DMX signal OK', st_bad: 'DMX signal faulty',
+  st_values: '{0}: BREAK {1} µs, MAB {2} µs, interval {3} ms, {4} of {5} frames correct. Measured at the chip, without cable and fixture.',
+  cal: 'Calibrate white LEDs',
+  cal_note: 'The white LEDs are usually darker than red, green and blue together and have their own tint. Set the mix here that looks like the white LEDs at full power. Then a colour keeps its brightness when “Use white LEDs for pale colours” is on.',
+  cal_show: 'Show comparison on the fixture', cal_saved: 'Saved.',
+  cal_on: 'Spots 1 and 2 now show the white LEDs, spots 3 and 4 the mix. Move the sliders until both sides look the same. Then turn the comparison off again.',
+  fw: 'Firmware update', fw_pass: 'Update password', fw_go: 'Upload', fw_pick: 'Please choose a firmware file (.bin).',
+  fw_up: 'Uploading …', fw_demo: 'Demo: update checked. The node would restart now.', fw_ok: 'Update successful. The node is restarting.',
+  fw_badpass: 'Wrong update password.', fw_later: 'Update over WiFi will come in a later version.', fw_failed: 'Update failed.',
+  fw_lost: 'Connection lost.', reboot_demo: 'Demo: the node would restart now.',
+  device: 'Device', reboot: 'Restart',
+  i_ip: 'IP address', i_wifi: 'WiFi', i_signal: 'Signal', i_temp: 'Temperature', i_up: 'Uptime', i_rate: 'DMX rate',
+  d_warm: 'Warm white', d_sunset: 'Sunset', d_party: 'Party',
+}};
+// language: 'auto' follows the browser (first of German or English in its list, else English)
+let langPref = 'auto';
+try { langPref = localStorage.getItem('pdmx-lang') || 'auto'; } catch (_) {}
+if (!['auto', 'de', 'en'].includes(langPref)) langPref = 'auto';   // a value from elsewhere must not blank the page
+const browserLang = () => {
+  for (const l of navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || '']) {
+    const k = String(l).toLowerCase().split(/[-_;]/)[0];
+    if (k === 'de' || k === 'en') return k;
+  }
+  return 'en';
+};
+let lang = langPref === 'auto' ? browserLang() : langPref;
+const t = (k, ...a) => { const s = L[lang][k]; return s === undefined ? k : String(s).replace(/\{(\d)\}/g, (_, i) => a[i]); };
+const q = n => lang === 'de' ? `„${n}“` : `“${n}”`;
+const num = (x, d) => { const s = x.toFixed(d); return lang === 'de' ? s.replace('.', ',') : s; };
+// Texts the script writes once into an element (messages, button states) remember how they were
+// made, so that switching the language writes them again. put(el, null) clears the memory.
+function put(el, fn) { el._t = fn; el.textContent = fn ? fn() : ''; }
+const say = (el, k, ...a) => put(el, () => t(k, ...a));
+function applyLang() {
+  lang = langPref === 'auto' ? browserLang() : langPref;
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-attr]').forEach(el => el.dataset.i18nAttr.split(';').forEach(p => {
+    const [a, k] = p.split(':'), m = k.match(/^(\w+)\[(\d+)\]$/);
+    el.setAttribute(a, m ? L[lang][m[1]][+m[2]] : t(k));
+  }));
+  document.querySelectorAll('*').forEach(el => { if (el._t) el.textContent = el._t(); });
+  document.querySelectorAll('.eye').forEach(b => b.setAttribute('aria-label', t(b.getAttribute('aria-pressed') === 'true' ? 'pass_hide' : 'pass_show')));
+  $('lang').value = langPref;
+}
+const CH = [['R','red','#ff2a2a'],['G','green','#2aff5a'],['B','blue','#2a6bff'],['W','white','#fff4e0']];   // [channel, text key, colour]
+const SWATCH = [               // one row each: warm colours, cool colours, pastels, whites (shown names: L[lang].sw)
   ['Rot',[255,0,0,0]],['Orange',[255,90,0,0]],['Bernstein',[255,140,0,40]],['Gelb',[255,190,0,0]],['Limette',[140,255,0,0]],
   ['Grün',[0,255,0,0]],['Cyan',[0,255,200,0]],['Blau',[0,0,255,0]],['Lila',[120,0,255,0]],['Magenta',[255,0,160,0]],
   ['Pfirsich',[255,80,20,120]],['Mint',[0,255,120,120]],['Hellblau',[0,120,255,120]],['Lavendel',[120,40,255,120]],['Rosa',[255,0,90,120]],
@@ -325,7 +483,7 @@ function seqColour(q, ms) {
 const SEQ_T_MIN = 200, SEQ_T_MAX = 60000;         // ms per colour; the slider is logarithmic
 const seqT = x => +(SEQ_T_MIN * Math.pow(SEQ_T_MAX / SEQ_T_MIN, x / 100)).toPrecision(2);
 const seqX = t => Math.round(100 * Math.log(t / SEQ_T_MIN) / Math.log(SEQ_T_MAX / SEQ_T_MIN));
-const seqTText = t => t >= 60000 ? '1 min' : (t < 10000 ? (t / 1000).toFixed(1).replace('.', ',') : Math.round(t / 1000)) + ' s';
+const seqTText = t => t >= 60000 ? '1 min' : (t < 10000 ? num(t / 1000, 1) : Math.round(t / 1000)) + ' s';
 // clock of the preview: every spot has its own start (a new time keeps the running colour's progress)
 const seqNow = i => performance.now() - S.start[i];
 // a start shows the first colour at full strength: the clock begins just behind its fade-in (as the node)
@@ -354,13 +512,13 @@ function renderBar() {
   $('play').hidden = !hasSeq();
   setHTML($('play'), S.play ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>');
-  $('play').setAttribute('aria-label', S.play ? 'Farbwechsel anhalten' : 'Farbwechsel abspielen');
+  $('play').setAttribute('aria-label', t(S.play ? 'play_stop' : 'play_go'));
   setHTML($('bar'), S.spots.map((s, i) => {
     const isSel = sel === 'all' || sel === i;
     return `<button class="pot${isSel ? ' sel' : ''}" data-i="${i}" aria-label="Spot ${i+1}" aria-pressed="${isSel}" style="${spotLook(s, lvl() * S.dims[i] / 255, kd => 10 + 26 * kd)}"><b></b><span>${i+1}</span></button>`;
   }).join(''));
   $('all').setAttribute('aria-pressed', sel === 'all');
-  $('flag').textContent = S.strobe && !S.blackout ? 'Strobe aktiv' : '';   // blackout shows on its button
+  $('flag').textContent = S.strobe && !S.blackout ? t('strobe_on') : '';   // blackout shows on its button
   markScene();
 }
 // Scenes store master, colours and spot brightness; blackout and strobe are not part of a scene.
@@ -377,7 +535,7 @@ try { curScene = localStorage.getItem('pdmx-scene'); } catch (_) {}
 function setCur(n) { curScene = n || null; try { n ? localStorage.setItem('pdmx-scene', n) : localStorage.removeItem('pdmx-scene'); } catch (_) {} }
 // only the last scene action can be undone, for 15 s; `msg` is what restores the old state
 // `after`/`prev`: the current scene the action set and the one before it (undefined = untouched)
-function setUndo(text, msg, after, prev) {
+function setUndo(text, msg, after, prev) {        // text: function giving the bar's text in the current language
   clearTimeout(undoT);
   undo = text ? {text, msg, after, prev} : null;
   if (undo) undoT = setTimeout(() => { undo = null; renderSceneUi(); }, 15000);
@@ -401,7 +559,7 @@ function markScene() {
 }
 function renderSceneUi() {
   $('scover').disabled = $('scren').disabled = !(curScene && sceneBy(curScene));   // both act on the loaded scene
-  $('undo').hidden = !undo; $('undotext').textContent = undo ? undo.text : '';
+  $('undo').hidden = !undo; $('undotext').textContent = undo ? undo.text() : '';
   document.body.classList.toggle('undo', !!undo);
 }
 function curColor() { return S.spots[sel === 'all' ? 0 : sel]; }
@@ -412,9 +570,9 @@ document.addEventListener('pointerdown', e => { if (e.target.type === 'range') d
 const setRange = (el, v) => { if (el !== drag) el.value = v; };
 
 $('chans').innerHTML = CH.map(([k, name, col], j) =>
-  `<div class="row"><label for="c${k}">${name}</label><input type="range" id="c${k}" data-j="${j}" min="0" max="255" style="--t:linear-gradient(90deg,#000,${col})"><output id="v${k}"></output></div>`).join('');
+  `<div class="row"><label for="c${k}" data-i18n="${name}">${t(name)}</label><input type="range" id="c${k}" data-j="${j}" min="0" max="255" style="--t:linear-gradient(90deg,#000,${col})"><output id="v${k}"></output></div>`).join('');
 function renderEditor() {
-  $('edtitle').textContent = sel === 'all' ? 'Alle Spots' : `Spot ${sel + 1}`;
+  $('edtitle').textContent = sel === 'all' ? t('all_title') : `Spot ${sel + 1}`;
   const c = curColor();
   CH.forEach(([k], j) => { setRange($('c' + k), c[j]); $('v' + k).textContent = c[j]; });
   const d = S.dims[sel === 'all' ? 0 : sel];
@@ -426,15 +584,15 @@ function renderEditor() {
 function renderSeq() {
   if (dragS && dragS.kind === DOTS) { dragS.stale = true; return; }
   const i = sel === 'all' ? 0 : sel, q = S.seq[i];
-  setHTML($('dots'), q.c.map((c, k) => `<button class="dot" data-k="${k}" aria-label="Farbe ${k + 1}" aria-pressed="${k === S.show[i]}" style="--c:${mix(c)}"></button>`).join('')
-    + `<button id="seqadd" aria-label="Farbe hinzufügen"${q.c.length >= SEQ_MAX ? ' aria-disabled="true" class="full"' : ''}><span>+</span>${BIN_SVG}</button>`);
+  setHTML($('dots'), q.c.map((c, k) => `<button class="dot" data-k="${k}" aria-label="${t('colour_n', k + 1)}" aria-pressed="${k === S.show[i]}" style="--c:${mix(c)}"></button>`).join('')
+    + `<button id="seqadd" aria-label="${t('colour_add')}"${q.c.length >= SEQ_MAX ? ' aria-disabled="true" class="full"' : ''}><span>+</span>${BIN_SVG}</button>`);
   $('seqopt').hidden = q.c.length < 2;
   setRange($('seqt'), seqX(q.t)); $('seqtv').textContent = seqTText(q.t);
   setRange($('seqf'), q.f); $('seqfv').textContent = q.f + '%';
 }
 function renderTop() {
   setRange($('master'), S.master); $('masterv').textContent = pct(S.master);
-  setRange($('strobe'), S.strobe); $('strobev').textContent = S.strobe ? S.strobe : 'aus';
+  setRange($('strobe'), S.strobe); $('strobev').textContent = S.strobe ? S.strobe : t('off');
   $('blackout').setAttribute('aria-pressed', S.blackout);
   document.body.classList.toggle('bo', !!S.blackout);
   if (S.blackout && dragS) dragEnd({pointerId: dragS.id, type: 'pointercancel'});
@@ -451,8 +609,8 @@ function renderScenes() {
       return `<i style="${look};background:conic-gradient(${seg})"></i>`;
     }).join('');
     const film = sceneSeq(s).some(q => q.c.length > 1) ? FILM_SVG : '';
-    return `<button class="scene" data-i="${i}"${film ? ' aria-description="mit Farbwechsel"' : ''}><span class="ml" aria-hidden="true">${lamp}</span><span class="nm">${film}${esc(s.name)}</span></button>`;
-  }).join('') : '<p class="note">Noch keine Szenen gespeichert.</p>');
+    return `<button class="scene" data-i="${i}"${film ? ` aria-description="${t('with_seq')}"` : ''}><span class="ml" aria-hidden="true">${lamp}</span><span class="nm">${film}${esc(s.name)}</span></button>`;
+  }).join('') : `<p class="note">${t('no_scenes')}</p>`);
   markScene();
 }
 // the 18 DMX values the node currently sends
@@ -462,17 +620,15 @@ function dmxFrame() {
 }
 function renderMon() {
   const a = S.info.addr, f = live && S.dmx ? S.dmx : dmxFrame(), cols = ['#ccc', ...Array(4).fill(CH.map(c => c[2])).flat(), '#ccc'];
-  $('addrnote').textContent = `Belegt die DMX-Kanäle ${a}–${a + 17}. An der Lampe: Adresse d.${String(a).padStart(3,'0')}, Modus 18ch.`;
+  $('addrnote').textContent = t('addr_note', a, a + 17, String(a).padStart(3,'0'));
   $('mon').innerHTML = f.map((v, i) => `<div><small>${a + i}</small>${v}<em style="--c:${cols[i]};--v:${v/255}"></em></div>`).join('');
 }
 function renderInfo() {
   const I = S.info, h = Math.floor(I.uptime / 3600), m = Math.floor(I.uptime % 3600 / 60);
-  const rows = [['Firmware', I.version], ['IP-Adresse', I.ip], ['WLAN', I.ssid || '–'], ['Signal', I.rssi == null ? '–' : I.rssi + ' dBm'],
-    ['Temperatur', typeof I.temp === 'number' ? I.temp.toFixed(1).replace('.', ',') + ' °C' : null], ['Laufzeit', `${h} h ${m} min`], ['DMX-Rate', Math.round(I.fps) + ' Hz']];
+  const rows = [['Firmware', I.version], [t('i_ip'), I.ip], [t('i_wifi'), I.ssid || '–'], [t('i_signal'), I.rssi == null ? '–' : I.rssi + ' dBm'],
+    [t('i_temp'), typeof I.temp === 'number' ? num(I.temp, 1) + ' °C' : null], [t('i_up'), `${h} h ${m} min`], [t('i_rate'), Math.round(I.fps) + ' Hz']];
   $('info').innerHTML = rows.filter(r => r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-  $('wifistate').textContent = I.mode === 'ap' ? 'Eigenes WLAN „Pocket-DMX“ aktiv. Bitte das Heimnetz wählen.'
-    : I.mode === 'apsta' ? `Heimnetz „${I.ssid}“ nicht erreichbar – eigenes WLAN „Pocket-DMX“ aktiv.`
-    : `Verbunden mit „${I.ssid}“.`;
+  $('wifistate').textContent = I.mode === 'ap' ? t('w_ap') : t(I.mode === 'apsta' ? 'w_apsta' : 'w_sta', q(I.ssid));
   joinCheck();
   if (document.activeElement !== $('addr')) $('addr').value = I.addr;
   if (document.activeElement !== $('frame')) $('frame').value = I.frame;
@@ -482,7 +638,7 @@ function renderInfo() {
 const RATES = [10, 20, 25, 33, 40];             // ms between two DMX frames
 function renderRate(ms) {
   const opts = RATES.includes(ms) ? RATES : [...RATES, ms].sort((a, b) => a - b);
-  $('rate').innerHTML = opts.map(v => `<option value="${v}">${Math.round(1000 / v)} Hz${RATES.includes(v) ? '' : ' (begrenzt)'}</option>`).join('');
+  $('rate').innerHTML = opts.map(v => `<option value="${v}">${Math.round(1000 / v)} Hz${RATES.includes(v) ? '' : t('limited')}</option>`).join('');
   $('rate').value = ms;
 }
 // Loading a scene can change the height of the spot editor above the tiles (the sequence sliders
@@ -544,8 +700,8 @@ function renderPickers(c) {
   setRange($('hue'), Math.round(uiH)); $('huev').textContent = Math.round(uiH) % 360 + '°';
   setRange($('sat'), Math.round(uiS * 100)); $('satv').textContent = Math.round(uiS * 100) + '%';
   $('sat').style.setProperty('--t', `linear-gradient(90deg,#fff,hsl(${uiH} 100% 50%))`);
-  setRange($('ct'), Math.round(uiT * 100)); $('ctv').textContent = uiT < .4 ? 'warm' : uiT > .6 ? 'kalt' : 'neutral';
-  $('readout').textContent = `Gesendet: Rot ${c[0]} · Grün ${c[1]} · Blau ${c[2]} · Weiß ${c[3]}`;
+  setRange($('ct'), Math.round(uiT * 100)); $('ctv').textContent = t(uiT < .4 ? 'ct_w' : uiT > .6 ? 'ct_c' : 'ct_n');
+  $('readout').textContent = t('readout', ...c);
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === tab));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.p === tab));
   const hsTab = ['kreis', 'flaeche', 'leisten'].includes(tab);
@@ -617,10 +773,13 @@ function send(msg, key) {
   else if (live && ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 let toastT, autoOpened = false;
-function toast(msg) {
-  const t = $('toast'); t.textContent = msg; t.classList.add('on');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 4000);
+function toast(x) {                              // x: text key, or a function giving the text
+  const el = $('toast'); put(el, typeof x === 'function' ? x : () => t(x)); el.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 4000);
 }
+// the node names its errors with a fixed code; its English msg is only the fallback
+const errText = m => { const d = String(m.msg || '').replace(/\.$/, '');   // the sentence ends after the brackets
+  return m.code === 'invalid' ? t('err_invalid', d) : L[lang]['err_' + m.code] ? t('err_' + m.code) : t('err_other', m.msg || ''); };
 // After an own scene action the page already shows the result. The node answers every scene
 // message with the scene list (also after an error), so while answers are outstanding an arriving
 // list may describe an earlier step: only the answer to the last action is applied.
@@ -670,7 +829,7 @@ function apply(m) {          // server -> client
       autoOpened = true; open('setsheet'); loadNets(true);
     }
   }
-  if (m.type === 'error') { toast(m.msg); setUndo(null); }   // the last action may not have happened
+  if (m.type === 'error') { toast(() => errText(m)); setUndo(null); }   // the last action may not have happened
   if (m.type === 'state' && m.spots) calRestore();   // a comparison that never got its end
   renderAll();
 }
@@ -679,7 +838,7 @@ function simScene(m) {
   const i = S.scenes.findIndex(s => s.name === m.name);
   const moveTo = to => { const k = S.scenes.findIndex(s => s.name === m.name), [it] = S.scenes.splice(k, 1); S.scenes.splice(Math.max(0, Math.min(S.scenes.length, to)), 0, it); };
   if (m.op === 'save') {
-    if (i < 0 && S.scenes.length >= 16) { toast('Höchstens 16 Szenen. Bitte erst eine löschen.'); return false; }
+    if (i < 0 && S.scenes.length >= 16) { toast('err_scenes_full'); return false; }
     const v = sceneVals('master' in m ? m : S);   // explicit values, or the current light
     const s = {name: m.name, master: v.master, dims: v.dims, seq: v.seq.map(seqOut)};
     if (i < 0) S.scenes.push(s); else S.scenes[i] = s;
@@ -689,13 +848,13 @@ function simScene(m) {
   if (m.op === 'delete' && i >= 0) S.scenes.splice(i, 1);
   if (m.op === 'move' && i >= 0) moveTo(m.to);
   if (m.op === 'rename' && i >= 0) {
-    if (S.scenes.some(s => s.name === m.new && s.name !== m.name)) { toast('Eine Szene mit diesem Namen gibt es schon.'); return false; }
+    if (S.scenes.some(s => s.name === m.new && s.name !== m.name)) { toast('err_name_taken'); return false; }
     S.scenes[i] = {...S.scenes[i], name: m.new};
   }
   return true;
 }
 function sceneOp(m) {        // run a scene action here and on the node
-  if (!demo && !(live && ws.readyState === 1)) return toast('Keine Verbindung zum Node.'), false;
+  if (!demo && !(live && ws.readyState === 1)) return toast('no_conn'), false;
   if (!simScene(m)) return false;
   if (demo) mark(m); else { opSent(); send(m); }
   renderAll();
@@ -728,16 +887,17 @@ function simulate(m) {       // what the firmware does with a client message
 function setConn(state) {
   const c = $('conn');
   c.className = state;
-  c.lastChild.textContent = state === 'ok' ? 'Verbunden' : state === 'off' ? 'Getrennt' : 'Demo';
+  say(c.lastChild, 'conn_' + state);
   $('demo').hidden = state !== 'demo';
   document.body.classList.toggle('off', state === 'off');
 }
 function startDemo() {
   demo = true; live = false; setConn('demo');
+  S.info.ssid = t('demo_home');                  // demo names are made once, in the language of the moment
   S.scenes = [
-    {name: 'Warmweiß', master: 200, spots: Array(4).fill([255,110,10,220])},
-    {name: 'Sonnenuntergang', master: 230, spots: [[255,40,0,0],[255,80,0,0],[255,0,40,0],[160,0,90,0]]},
-    {name: 'Party', master: 255, spots: [[255,0,120,0],[0,200,255,0],[120,0,255,0],[0,255,60,0]],
+    {name: t('d_warm'), master: 200, spots: Array(4).fill([255,110,10,220])},
+    {name: t('d_sunset'), master: 230, spots: [[255,40,0,0],[255,80,0,0],[255,0,40,0],[160,0,90,0]]},
+    {name: t('d_party'), master: 255, spots: [[255,0,120,0],[0,200,255,0],[120,0,255,0],[0,255,60,0]],
      seq: [{c: [[255,0,0,0],[0,255,0,0],[0,0,255,0]], t: 400, f: 0}, {c: [[0,200,255,0],[255,0,160,0]], t: 1500, f: 50},
            {c: [[120,0,255,0],[255,120,0,0]], t: 4000, f: 100}, {c: [[0,255,60,0]], t: 2000, f: 50}]}]
     .map(s => ({name: s.name, master: s.master, dims: [255,255,255,255], seq: (s.seq || s.spots.map(seqOf)).map(seqOut)}));
@@ -806,7 +966,7 @@ $('chans').addEventListener('input', e => {
   const j = +e.target.dataset.j, c = curColor().slice(); c[j] = +e.target.value;
   setColor(c, 'col');
 });
-$('sw').innerHTML = SWATCH.map(([n, c], i) => `<button data-i="${i}" aria-label="${n}" title="${n}" style="--c:${mix(c)}"></button>`).join('');
+$('sw').innerHTML = SWATCH.map(([n, c], i) => `<button data-i="${i}" data-i18n-attr="aria-label:sw[${i}];title:sw[${i}]" style="--c:${mix(c)}"></button>`).join('');
 $('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setColor(SWATCH[b.dataset.i][1]); renderEditor(); });
 
 // sequence editing (demo: kept in the page; the firmware will get its own message for it)
@@ -986,7 +1146,7 @@ function deleteScene(name) {
   const old = sceneVals(S.scenes[i]), wasCur = curScene === name;
   if (!sceneOp({type:'scene', op:'delete', name})) return renderScenes();
   if (wasCur) setCur(null);
-  setUndo(`„${name}“ gelöscht`, {type:'scene', op:'save', name, ...sceneWire(old), to: i}, wasCur ? null : undefined, name);
+  setUndo(() => t('u_deleted', q(name)), {type:'scene', op:'save', name, ...sceneWire(old), to: i}, wasCur ? null : undefined, name);
   renderScenes();
 }
 // store the current light under `name`; undo restores the old values, or removes a new scene again
@@ -994,7 +1154,7 @@ function saveScene(name) {
   const ex = sceneBy(name), old = ex && sceneVals(ex), prev = curScene;
   if (!sceneOp({type:'scene', op:'save', name})) return false;
   setCur(name);
-  setUndo(`„${name}“ ${ex ? 'überschrieben' : 'gespeichert'}`, ex ? {type:'scene', op:'save', name, ...sceneWire(old)} : {type:'scene', op:'delete', name}, name, prev);
+  setUndo(() => t(ex ? 'u_over' : 'u_saved', q(name)), ex ? {type:'scene', op:'save', name, ...sceneWire(old)} : {type:'scene', op:'delete', name}, name, prev);
   renderScenes();
   return true;
 }
@@ -1010,14 +1170,14 @@ $('undobtn').onclick = () => {
 const open = id => $(id).classList.add('open'), close = id => $(id).classList.remove('open');
 // The name sheet serves "Als neue Szene speichern" and "Szene umbenennen" (renaming = the loaded scene).
 let renaming = null;
-function nameSheet(title, value, rename) {
+function nameSheet(title, value, rename) {       // title: text key
   renaming = rename;
-  $('savetitle').textContent = title; $('scname').value = value;
+  say($('savetitle'), title); $('scname').value = value;
   $('scwarn').hidden = true; $('saveok').disabled = false;
   open('savesheet'); $('scname').focus(); $('scname').select();
 }
 const nameTaken = n => !!sceneBy(n) && n !== renaming;
-$('scsave').onclick = () => nameSheet('Neue Szene', '', null);
+$('scsave').onclick = () => nameSheet('new_scene', '', null);
 
 // eye button: show or hide a typed password
 const EYE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -1029,10 +1189,10 @@ document.querySelectorAll('.eye').forEach(b => {
     f.type = show ? 'text' : 'password';
     b.innerHTML = show ? EYE_OFF : EYE;
     b.setAttribute('aria-pressed', show);
-    b.setAttribute('aria-label', show ? 'Passwort verbergen' : 'Passwort anzeigen');
+    b.setAttribute('aria-label', t(show ? 'pass_hide' : 'pass_show'));
   };
 });
-$('scren').onclick = () => { if (curScene && sceneBy(curScene)) nameSheet('Szene umbenennen', curScene, curScene); };
+$('scren').onclick = () => { if (curScene && sceneBy(curScene)) nameSheet('sc_ren', curScene, curScene); };
 $('scname').oninput = e => { const dup = nameTaken(e.target.value.trim()); $('scwarn').hidden = !dup; $('saveok').disabled = dup; };
 $('savex').onclick = () => close('savesheet');
 $('scname').onkeydown = e => { if (e.key === 'Enter') $('saveok').click(); };
@@ -1044,7 +1204,7 @@ $('saveok').onclick = () => {
   if (!sceneOp({type:'scene', op:'rename', name: old, new: n})) return;
   close('savesheet');
   setCur(n);
-  setUndo(`„${old}“ heißt jetzt „${n}“`, {type:'scene', op:'rename', name: n, new: old}, n, old);
+  setUndo(() => t('u_renamed', q(old), q(n)), {type:'scene', op:'rename', name: n, new: old}, n, old);
   renderScenes();
 };
 
@@ -1099,7 +1259,7 @@ function calChanged(w) {
 }
 $('calshow').onclick = () => {
   if (calOn) { calOn = false; calRestore(); return renderCal(); }   // only the light goes back, the values stay
-  if (!online()) return toast('Keine Verbindung zum Node.');
+  if (!online()) return toast('no_conn');
   if (!calKeep) { calKeep = {master: S.master, blackout: S.blackout, play: S.play, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; calStore(); }
   if (S.play) { S.play = false; send({type:'set', play: false}); }
   calOn = true;
@@ -1122,79 +1282,86 @@ $('calH').onpointerdown = $('calH').onkeydown = calSyncRatio;
 $('calH').oninput = e => calChanged(calRatio.map(x => Math.round(x * e.target.value)));   // all three together, same mix
 $('calsave').onclick = () => {
   if (!calDraft) return;
-  if (!online()) return toast('Keine Verbindung zum Node.');
+  if (!online()) return toast('no_conn');
   S.info.white = calDraft; calDraft = null;
   send({type:'config', white: S.info.white});
-  $('calmsg').textContent = 'Gespeichert.'; $('calmsg').hidden = false;
+  say($('calmsg'), 'cal_saved'); $('calmsg').hidden = false;
   renderCal(); renderEditor();
 };
+// the node sends the self-test as a result code and numbers; the sentence is made here
+function stText(r) {
+  if (r.code === 'selftest_unavailable') return t('st_unavailable');
+  if (!r.result) return r.msg || t('st_unavailable');            // older firmware: its own sentence
+  if (r.result === 'not_run') return t('st_not_run', (String(r.msg).match(/\(([^)]*)\)/) || [0, '?'])[1]);
+  if (r.result === 'no_signal') return t('st_no_signal');
+  if (r.result === 'gap') return t('st_gap', r.min_gap_us, r.min_gap_limit_us);
+  const ms = num(Math.floor(r.interval_us / 1000) + Math.floor(r.interval_us % 1000 / 100) / 10, 1);
+  return t('st_values', t(r.result === 'ok' ? 'st_ok' : 'st_bad'), r.break_us, r.mab_us, ms, r.frames, r.frames + r.mismatches);
+}
 $('stest').onclick = async () => {
-  if (demo) return void ($('stmsg').textContent = 'Demo: Der Node würde jetzt sein eigenes DMX-Signal nachmessen.');
-  $('stmsg').textContent = 'Messe …';
-  try { const r = await (await fetch('/api/selftest', {method:'POST', headers:JH, body:'{}'})).json(); $('stmsg').textContent = r.msg; }
-  catch (_) { $('stmsg').textContent = 'Selbsttest nicht erreichbar.'; }
+  if (demo) return void say($('stmsg'), 'st_demo');
+  say($('stmsg'), 'st_busy');
+  try { const r = await (await fetch('/api/selftest', {method:'POST', headers:JH, body:'{}'})).json(); put($('stmsg'), () => stText(r)); }
+  catch (_) { say($('stmsg'), 'st_unreachable'); }
 };
 
 // WLAN setup (HTTP endpoints on the node; simulated in demo mode)
 let nets = [], pick = null;
-const bars = r => r > -60 ? 'stark' : r > -72 ? 'mittel' : 'schwach';
+const bars = r => t(r > -60 ? 'sig_hi' : r > -72 ? 'sig_mid' : 'sig_lo');
 function renderNets() {
   $('nets').innerHTML = nets.map((n, i) => `<button class="net" data-i="${i}" aria-pressed="${pick === i}"><span>${esc(n.ssid)}</span><span class="note">${bars(n.rssi)}</span></button>`).join('');
 }
 $('nets').addEventListener('click', e => { const b = e.target.closest('.net'); if (!b) return; pick = +b.dataset.i; renderNets(); $('wpass').focus(); });
 async function loadNets(cached) {
   $('wmsg').classList.remove('loud');
-  $('wmsg').textContent = cached ? '' : 'Suche Netzwerke …';
+  cached ? put($('wmsg'), null) : say($('wmsg'), 'scanning');
   try {
     nets = !demo ? await (await fetch('/api/wifi/scan' + (cached ? '?cached=1' : ''))).json()
-                 : [{ssid:'Heimnetz', rssi:-52}, {ssid:'Heimnetz-Gast', rssi:-61}, {ssid:'Nachbar-WLAN', rssi:-80}];
+                 : [{ssid: S.info.ssid, rssi:-52}, {ssid: t('demo_guest'), rssi:-61}, {ssid: t('demo_neighbour'), rssi:-80}];
     pick = null;
-    $('wmsg').textContent = demo ? 'Beispielnetze (Demo).' : nets.length ? '' : 'Keine Netzwerke gefunden.';
-  } catch (_) { $('wmsg').textContent = 'Suche fehlgeschlagen.'; }
+    demo ? say($('wmsg'), 'demo_nets') : nets.length ? put($('wmsg'), null) : say($('wmsg'), 'no_nets');
+  } catch (_) { say($('wmsg'), 'scan_failed'); }
   renderNets();
 }
 $('wscan').onclick = () => loadNets(false);
 // After "Verbinden" the page follows the node's WLAN status (sent at once on every change) and says
 // how it ended: connected, wrong password, network not found, or still trying.
 let join = null, joinT;
-function joinSay(t, cls) {
+function joinSay(fn, cls) {                       // fn gives the text in the current language
   const msg = $('wmsg');
-  msg.textContent = t; msg.classList.add('loud');
+  put(msg, fn); msg.classList.add('loud');
   msg.classList.toggle('ok', cls === 'ok'); msg.classList.toggle('bad', cls === 'bad');
   msg.scrollIntoView({block:'center', behavior:'smooth'});
 }
 function joinStart(ssid) {
   // own WLAN on while joining: the phone is probably in it and has to move to the home network
   join = {ssid, since: Date.now(), heard: Date.now(), own: S.info.mode !== 'sta' || location.hostname === '192.168.4.1'};
-  joinSay(`Verbinde mit „${ssid}“ …`);
+  joinSay(() => t('j_trying', q(ssid)));
   clearTimeout(joinT);
   joinT = setTimeout(() => {
     if (!join) return;
     // nothing heard from the node lately: it most likely moved to the home network and the phone lost it
-    if (!demo && (!live || Date.now() - join.heard > 8000))
-      joinSay(`Verbindung zum Node unterbrochen – vermutlich ist er jetzt in „${join.ssid}“. Wechsle mit dem Handy in dieses Netz und öffne http://pocket-dmx.local.`);
-    else joinSay(`Noch keine Verbindung mit „${join.ssid}“. Der Node versucht es weiter. Stimmt das Passwort?`, 'bad');
+    const ssid = join.ssid;
+    if (!demo && (!live || Date.now() - join.heard > 8000)) joinSay(() => t('j_lost', q(ssid)));
+    else joinSay(() => t('j_still', q(ssid)), 'bad');
     join = null;
   }, 30000);
 }
 function joinCheck() {
   const I = S.info;
   if (!join || I.ssid !== join.ssid || Date.now() - join.since < 1500) return;
+  const ssid = join.ssid, ip = I.ip, own = join.own, err = I.net_err;
   if (I.mode === 'sta' && I.ip && I.ip !== '192.168.4.1') {
-    joinSay(`Verbunden mit „${join.ssid}“ (Adresse ${I.ip}).` + (join.own
-      ? ' Das eigene WLAN des Nodes geht in 30 Sekunden aus. Wechsle mit dem Handy ins Heimnetz und öffne http://pocket-dmx.local.' : ''), 'ok');
-  } else if (I.net_err) {
-    joinSay(I.net_err === 'auth' ? `Keine Verbindung mit „${join.ssid}“: Das Passwort stimmt vermutlich nicht.`
-      : I.net_err === 'notfound' ? `„${join.ssid}“ nicht gefunden. Ist das Netz in Reichweite?`
-      : `Keine Verbindung mit „${join.ssid}“.`, 'bad');
+    joinSay(() => t('j_ok', q(ssid), ip) + (own ? t('j_ok_own') : ''), 'ok');
+  } else if (err) {
+    joinSay(() => t(err === 'auth' ? 'j_auth' : err === 'notfound' ? 'j_notfound' : 'j_other', q(ssid)), 'bad');
   } else return;
   join = null; clearTimeout(joinT);
 }
 $('wjoin').onclick = async () => {
-  const msg = $('wmsg'), btn = $('wjoin'), scan = $('wscan');
-  const say = joinSay;
+  const btn = $('wjoin'), scan = $('wscan');
   if (document.activeElement) document.activeElement.blur();   // close the keyboard so the answer is visible
-  if (pick === null) return void say('Bitte zuerst ein Netzwerk wählen.');
+  if (pick === null) return void joinSay(() => t('j_pick'));
   const ssid = nets[pick].ssid;
   const body = JSON.stringify({ssid, pass: $('wpass').value});
   if (demo) {                                     // simulated node: under 8 characters counts as a wrong password
@@ -1203,32 +1370,37 @@ $('wjoin').onclick = async () => {
     setTimeout(() => { Object.assign(S.info, ok ? {mode: 'sta', ssid, ip: '192.168.178.57'} : {mode: 'apsta', ssid, net_err: 'auth'}); if (ok) delete S.info.net_err; renderInfo(); }, 2500);
     return;
   }
-  btn.disabled = scan.disabled = true; btn.textContent = 'Speichere …';
+  btn.disabled = scan.disabled = true; say(btn, 'j_saving');
   try {
     const r = await (await fetch('/api/wifi', {method:'POST', headers:JH, body, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined})).json();
-    if (r.ok) joinStart(ssid); else say(r.msg || 'Speichern fehlgeschlagen.');
-  } catch (_) { say('Keine Antwort vom Node. Bitte prüfen, ob er unter http://pocket-dmx.local erreichbar ist.'); }
-  finally { btn.disabled = scan.disabled = false; btn.textContent = 'Verbinden'; }
+    if (r.ok) joinStart(ssid); else joinSay(() => L[lang]['err_' + r.code] ? t('err_' + r.code) : r.msg || t('j_failed'));
+  } catch (_) { joinSay(() => t('j_noanswer')); }
+  finally { btn.disabled = scan.disabled = false; say(btn, 'join'); }
 };
 
 // firmware update (raw .bin upload with password; simulated in demo mode)
 $('fwgo').onclick = () => {
   const f = $('fw').files[0], p = $('fwprog');
-  if (!f) return void ($('fwmsg').textContent = 'Bitte eine Firmware-Datei (.bin) wählen.');
-  p.hidden = false; p.value = 0; $('fwmsg').textContent = 'Lade hoch …';
+  if (!f) return void say($('fwmsg'), 'fw_pick');
+  p.hidden = false; p.value = 0; say($('fwmsg'), 'fw_up');
   if (demo) {
-    const t = setInterval(() => { p.value += 5; if (p.value >= 100) { clearInterval(t); $('fwmsg').textContent = 'Demo: Update geprüft. Der Node würde jetzt neu starten.'; } }, 80);
+    const tm = setInterval(() => { p.value += 5; if (p.value >= 100) { clearInterval(tm); say($('fwmsg'), 'fw_demo'); } }, 80);
     return;
   }
   const x = new XMLHttpRequest();
   x.open('POST', '/api/ota'); x.setRequestHeader('X-Update-Password', $('fwpass').value);
   x.upload.onprogress = e => { if (e.lengthComputable) p.value = e.loaded / e.total * 100; };
-  x.onload = () => { $('fwmsg').textContent = x.status === 200 ? 'Update erfolgreich. Der Node startet neu.' : x.status === 401 ? 'Falsches Update-Passwort.' : x.status === 501 ? 'Update über WLAN kommt in einer späteren Version.' : 'Update fehlgeschlagen.'; };
-  x.onerror = () => { $('fwmsg').textContent = 'Verbindung abgebrochen.'; };
+  x.onload = () => say($('fwmsg'), x.status === 200 ? 'fw_ok' : x.status === 401 ? 'fw_badpass' : x.status === 501 ? 'fw_later' : 'fw_failed');
+  x.onerror = () => say($('fwmsg'), 'fw_lost');
   x.send(f);
 };
-$('reboot').onclick = () => { if (!demo) fetch('/api/reboot', {method:'POST', headers:JH, body:'{}'}).catch(() => {}); else $('fwmsg').textContent = 'Demo: Der Node würde jetzt neu starten.'; };
+$('reboot').onclick = () => { if (!demo) fetch('/api/reboot', {method:'POST', headers:JH, body:'{}'}).catch(() => {}); else say($('fwmsg'), 'reboot_demo'); };
 
+// language setting: kept on this phone; switching rewrites every text at once, nothing reloads
+function relang() { applyLang(); renderAll(); renderNets(); }
+$('lang').onchange = e => { langPref = e.target.value; try { localStorage.setItem('pdmx-lang', langPref); } catch (_) {} relang(); };
+addEventListener('languagechange', () => { if (langPref === 'auto') relang(); });
+applyLang();
 renderAll();
 connect();
 }

@@ -465,19 +465,25 @@ esp_err_t pdmx_dmx_selftest(pdmx_selftest_t *r)
     r->data_ok = r->frames >= 3 && (r->mismatches == 0 || changed);
     r->ok = err == ESP_OK && r->timing_ok && r->data_ok;
 
+    r->min_gap_limit_us = DMX_MIN_GAP_US;
+    /* the page builds its own text from result and the numbers; keep this order in docs/protocol.md */
     if (err != ESP_OK) {
-        snprintf(r->msg, sizeof(r->msg), "Selbsttest konnte nicht laufen (%s).", esp_err_to_name(err));
+        r->result = "not_run";
+        snprintf(r->msg, sizeof(r->msg), "Self-test could not run (%s).", esp_err_to_name(err));
     } else if (r->break_us == 0) {
-        snprintf(r->msg, sizeof(r->msg), "Kein DMX-Signal am Ausgang gemessen.");
+        r->result = "no_signal";
+        snprintf(r->msg, sizeof(r->msg), "No DMX signal measured at the output.");
     } else if (r->data_ok && r->min_gap_us < DMX_MIN_GAP_US) {
+        r->result = "gap";
         snprintf(r->msg, sizeof(r->msg),
-                 "DMX-Signal fehlerhaft: Zwei Pakete kamen zu dicht hintereinander (%lu µs, erlaubt sind mindestens %d µs).",
+                 "DMX signal faulty: two frames too close together (%lu µs, at least %d µs allowed).",
                  (unsigned long)r->min_gap_us, DMX_MIN_GAP_US);
     } else {
+        r->result = r->ok ? "ok" : "bad";
         snprintf(r->msg, sizeof(r->msg),
-                 "%s: BREAK %lu µs, MAB %lu µs, Abstand %lu,%lu ms, %d von %d Paketen fehlerfrei. "
-                 "Gemessen am Chip, ohne Kabel und Lampe.",
-                 r->ok ? "DMX-Signal in Ordnung" : "DMX-Signal fehlerhaft",
+                 "%s: BREAK %lu µs, MAB %lu µs, interval %lu.%lu ms, %d of %d frames correct. "
+                 "Measured at the chip, without cable and fixture.",
+                 r->ok ? "DMX signal OK" : "DMX signal faulty",
                  (unsigned long)r->break_us, (unsigned long)r->mab_us,
                  (unsigned long)(r->interval_us / 1000), (unsigned long)(r->interval_us % 1000 / 100),
                  r->frames, r->frames + r->mismatches);

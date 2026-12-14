@@ -115,10 +115,21 @@ WLAN on or off, failed attempt), so the page can follow "Verbinden".
 Sent only to the client whose message was rejected.
 
 ```json
-{"type":"error","msg":"Höchstens 16 Szenen."}
+{"type":"error","code":"scenes_full","msg":"At most 16 scenes. Delete one first."}
 ```
 
-`msg` is German text meant to be shown to the user as is.
+`code` is a fixed id; the page shows its own text for it in the user's language
+(German or English). `msg` is English, for logs and as fallback for a code the
+page does not know.
+
+| `code`         | meaning                                                          |
+|----------------|------------------------------------------------------------------|
+| `scenes_full`  | a new scene, but 16 are stored already                           |
+| `scene_gone`   | the scene named in the message does not exist                    |
+| `name_taken`   | rename to a name another scene already has                       |
+| `store_scene`  | the scene changed, but could not be written to flash             |
+| `store_config` | the setting changed, but could not be written to flash           |
+| `invalid`      | the message itself is wrong (unreadable, unknown type, value out of range); `msg` says what (mostly the field) |
 
 ## Client -> server
 
@@ -209,17 +220,34 @@ The answer is an `info` message to all clients.
 |--------|-------------------|--------------------------------------------------------------------------|
 | GET    | `/`               | the page, gzip-compressed                                                |
 | GET    | `/api/wifi/scan`  | runs a new scan (about 2 s), answers `[{"ssid":"…","rssi":-52}, …]`, strongest first. `?cached=1` answers the last result at once |
-| POST   | `/api/wifi`       | `{"ssid":"…","pass":"…"}`; stores the home network and connects to it after answering `{"ok":true}` |
+| POST   | `/api/wifi`       | `{"ssid":"…","pass":"…"}`; stores the home network and connects to it after answering `{"ok":true}`. Refused: 400 with `{"ok":false,"code":…,"msg":…}`, `code` one of `bad_ssid`, `bad_pass`, `pass_length` (not 8 to 63 characters or 64 hex digits); 500 with `store_wifi` |
 | POST   | `/api/selftest`   | runs the DMX self-test, answers its result (below)                       |
 | POST   | `/api/reboot`     | answers `{"ok":true}`, then restarts                                     |
-| POST   | `/api/ota`        | firmware update; not available yet: answers 501                          |
+| POST   | `/api/ota`        | firmware update; not available yet: answers 501 with `code` `ota_later`   |
+
+Every POST except `/api/ota` must be sent as `Content-Type: application/json`;
+otherwise the node answers 415 with `{"ok":false}` (no `code`).
 
 Self-test result:
 
 ```json
 {"ok":true,"frames":5,"mismatches":0,"break_us":178,"mab_us":17,
- "interval_us":10002,"min_gap_us":9880,"slots":18,"msg":"…"}
+ "interval_us":10002,"min_gap_us":9880,"slots":18,"min_gap_limit_us":1204,
+ "result":"ok","msg":"DMX signal OK: …"}
 ```
+
+`result` says which text the page shows; it builds the sentence from the numbers
+in its own language. The node decides in this order:
+
+1. `not_run`: the test could not run; `msg` carries the error name in brackets.
+2. `no_signal`: no BREAK measured.
+3. `gap`: the data is correct, but two frames came closer than `min_gap_limit_us`
+   (shortest gap: `min_gap_us`).
+4. `ok` or `bad`: timing and data correct, or not.
+
+Without a self-test on the node the answer is
+`{"ok":false,"result":"not_run","code":"selftest_unavailable","msg":"…"}`.
+`msg` is English, for logs and older pages.
 
 The self-test reads the node's own DMX output back at the chip pin. It proves
 timing and data leave the chip correctly; it cannot see the RS485 driver chip,

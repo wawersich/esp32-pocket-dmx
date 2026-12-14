@@ -264,19 +264,19 @@ static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
 
     if ((it = cJSON_GetObjectItemCaseSensitive(root, "master")) != NULL) {
         if (!get_byte(it, &m->set.master)) {
-            return "Ungültiger Wert für Gesamt.";
+            return "Invalid master value.";
         }
         m->set.has_master = any = true;
     }
     if ((it = cJSON_GetObjectItemCaseSensitive(root, "strobe")) != NULL) {
         if (!get_byte(it, &m->set.strobe)) {
-            return "Ungültiger Wert für Strobe.";
+            return "Invalid strobe value.";
         }
         m->set.has_strobe = any = true;
     }
     if ((it = cJSON_GetObjectItemCaseSensitive(root, "blackout")) != NULL) {
         if (!cJSON_IsBool(it)) {
-            return "Ungültiger Wert für Blackout.";
+            return "Invalid blackout value.";
         }
         m->set.blackout = cJSON_IsTrue(it);
         m->set.has_blackout = any = true;
@@ -284,7 +284,7 @@ static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
 
     if ((it = cJSON_GetObjectItemCaseSensitive(root, "play")) != NULL) {
         if (!cJSON_IsBool(it)) {
-            return "Ungültiger Wert für Abspielen.";
+            return "Invalid play value.";
         }
         m->set.play = cJSON_IsTrue(it);
         m->set.has_play = any = true;
@@ -295,7 +295,7 @@ static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
     const cJSON *seq = cJSON_GetObjectItemCaseSensitive(root, "seq");
     const cJSON *cur = cJSON_GetObjectItemCaseSensitive(root, "cur");
     if (rgbw && seq) {
-        return "Farbe und Farbfolge nicht in derselben Nachricht.";
+        return "Colour and sequence in the same message.";
     }
     if (rgbw || dim || seq || cur) {
         const cJSON *spot = cJSON_GetObjectItemCaseSensitive(root, "spot");
@@ -305,32 +305,32 @@ static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
                    && spot->valuedouble == floor(spot->valuedouble)) {
             m->set.spot = (int)spot->valuedouble;
         } else {
-            return "Ungültiger Spot.";
+            return "Invalid spot.";
         }
     }
     if (rgbw) {
         if (!get_rgbw(rgbw, m->set.rgbw)) {
-            return "Ungültige Farbe.";
+            return "Invalid colour.";
         }
         m->set.has_rgbw = any = true;
     }
     if (seq) {
         if (!get_seq(seq, &m->set.seq)) {
-            return "Ungültige Farbfolge.";
+            return "Invalid sequence.";
         }
         m->set.has_seq = any = true;
     }
     if (cur) {
         double v;
         if (!get_num(cur, 0, PDMX_SEQ_MAX - 1, &v)) {
-            return "Ungültige Farbauswahl.";
+            return "Invalid selected colour.";
         }
         m->set.cur = (uint8_t)v;
         m->set.has_cur = any = true;
     }
     if (dim) {
         if (!get_byte(dim, &m->set.dim)) {
-            return "Ungültige Helligkeit.";
+            return "Invalid brightness.";
         }
         m->set.has_dim = any = true;
     }
@@ -341,7 +341,7 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
 {
     const cJSON *op = cJSON_GetObjectItemCaseSensitive(root, "op");
     if (!cJSON_IsString(op)) {
-        return "Unbekannte Szenen-Aktion.";
+        return "Unknown scene action.";
     }
     if (strcmp(op->valuestring, "save") == 0) {
         m->scene.op = PDMX_SCENE_SAVE;
@@ -354,11 +354,11 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
     } else if (strcmp(op->valuestring, "rename") == 0) {
         m->scene.op = PDMX_SCENE_RENAME;
     } else {
-        return "Unbekannte Szenen-Aktion.";
+        return "Unknown scene action.";
     }
     const cJSON *name = cJSON_GetObjectItemCaseSensitive(root, "name");
     if (!cJSON_IsString(name) || !pdmx_scene_name_valid(name->valuestring)) {
-        return "Ungültiger Szenenname (1 bis 24 Zeichen).";
+        return "Invalid scene name (1 to 24 characters).";
     }
     strcpy(m->scene.name, name->valuestring);   /* length checked by pdmx_scene_name_valid */
     m->scene.has_values = m->scene.has_to = false;
@@ -366,7 +366,7 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
     const cJSON *nn = cJSON_GetObjectItemCaseSensitive(root, "new");
     if (nn || m->scene.op == PDMX_SCENE_RENAME) {
         if (m->scene.op != PDMX_SCENE_RENAME || !cJSON_IsString(nn) || !pdmx_scene_name_valid(nn->valuestring)) {
-            return "Ungültiger neuer Name (1 bis 24 Zeichen).";
+            return "Invalid new name (1 to 24 characters).";
         }
         strcpy(m->scene.new_name, nn->valuestring);
     }
@@ -376,7 +376,7 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
         double v;
         if (m->scene.op == PDMX_SCENE_LOAD || m->scene.op == PDMX_SCENE_DELETE
             || !get_num(to, 0, PDMX_MAX_SCENES - 1, &v)) {
-            return "Ungültige Position.";
+            return "Invalid position.";
         }
         m->scene.to = (int)v;
         m->scene.has_to = true;
@@ -394,16 +394,16 @@ static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
             || !get_byte(master, &m->scene.master)
             || !cJSON_IsArray(list) || cJSON_GetArraySize(list) != PDMX_SPOTS
             || !cJSON_IsArray(dims) || cJSON_GetArraySize(dims) != PDMX_SPOTS) {
-            return "Ungültige Szenenwerte.";
+            return "Invalid scene values.";
         }
         for (int i = 0; i < PDMX_SPOTS; i++) {
             const cJSON *sp = cJSON_GetArrayItem(list, i);
             uint8_t c[4];
             if (!get_byte(cJSON_GetArrayItem(dims, i), &m->scene.dims[i])) {
-                return "Ungültige Szenenwerte.";
+                return "Invalid scene values.";
             }
             if (seqs ? !get_seq(sp, &m->scene.spot[i]) : !get_rgbw(sp, c)) {
-                return "Ungültige Szenenwerte.";
+                return "Invalid scene values.";
             }
             if (!seqs) {
                 pdmx_seq_single(&m->scene.spot[i], c);
@@ -422,7 +422,7 @@ static const char *parse_config(const cJSON *root, pdmx_msg_t *m)
 
     if ((it = cJSON_GetObjectItemCaseSensitive(root, "addr")) != NULL) {
         if (!get_num(it, PDMX_ADDR_MIN, PDMX_ADDR_MAX, &v)) {
-            return "Ungültige Startadresse.";
+            return "Invalid start address.";
         }
         m->config.addr = (uint16_t)v;
         m->config.has_addr = any = true;
@@ -433,24 +433,24 @@ static const char *parse_config(const cJSON *root, pdmx_msg_t *m)
         } else if (cJSON_IsString(it) && strcmp(it->valuestring, "full") == 0) {
             m->config.frame = PDMX_FRAME_FULL;
         } else {
-            return "Ungültige Paketlänge.";
+            return "Invalid frame length.";
         }
         m->config.has_frame = any = true;
     }
     if ((it = cJSON_GetObjectItemCaseSensitive(root, "interval")) != NULL) {
         if (!get_num(it, 0, PDMX_INTERVAL_MAX_MS, &v)) {
-            return "Ungültige Rate.";
+            return "Invalid rate.";
         }
         m->config.interval_ms = (uint16_t)v;
         m->config.has_interval = any = true;
     }
     if ((it = cJSON_GetObjectItemCaseSensitive(root, "white")) != NULL) {
         if (!cJSON_IsArray(it) || cJSON_GetArraySize(it) != 3) {
-            return "Ungültiger Weiß-Abgleich.";
+            return "Invalid white calibration.";
         }
         for (int i = 0; i < 3; i++) {
             if (!get_byte(cJSON_GetArrayItem(it, i), &m->config.white[i])) {
-                return "Ungültiger Weiß-Abgleich.";
+                return "Invalid white calibration.";
             }
         }
         m->config.has_white = any = true;
@@ -464,12 +464,12 @@ const char *pdmx_msg_parse(const char *json, size_t len, pdmx_msg_t *out)
     cJSON *root = cJSON_ParseWithLength(json, len);
     if (!cJSON_IsObject(root)) {
         cJSON_Delete(root);
-        return "Nachricht nicht lesbar.";
+        return "Message not readable.";
     }
     const char *err;
     const cJSON *type = cJSON_GetObjectItemCaseSensitive(root, "type");
     if (!cJSON_IsString(type)) {
-        err = "Nachricht ohne Typ.";
+        err = "Message without type.";
     } else if (strcmp(type->valuestring, "set") == 0) {
         out->type = PDMX_MSG_SET;
         err = parse_set(root, out);
@@ -480,7 +480,7 @@ const char *pdmx_msg_parse(const char *json, size_t len, pdmx_msg_t *out)
         out->type = PDMX_MSG_CONFIG;
         err = parse_config(root, out);
     } else {
-        err = "Unbekannter Nachrichtentyp.";
+        err = "Unknown message type.";
     }
     cJSON_Delete(root);
     return err;
@@ -1116,13 +1116,14 @@ char *pdmx_json_info(const pdmx_info_t *in)
     return print_and_free(root);
 }
 
-char *pdmx_json_error(const char *msg)
+char *pdmx_json_error(const char *code, const char *msg)
 {
     cJSON *root = cJSON_CreateObject();
     if (!root) {
         return NULL;
     }
     cJSON_AddStringToObject(root, "type", "error");
+    cJSON_AddStringToObject(root, "code", code);
     cJSON_AddStringToObject(root, "msg", msg);
     return print_and_free(root);
 }

@@ -1,19 +1,24 @@
 # esp32-pocket-dmx
 
+<p align="center"><img src="docs/images/screenshot-en.png" alt="Web page on a phone: spot editor with colour sequence, and scenes" width="640"></p>
+
 ESP32-S3 firmware for a WiFi DMX512 node: control a 4-spot RGBW LED bar from your
 smartphone browser. Built with ESP-IDF.
 
 [Deutsche Version](README.de.md)
 
-> **Status: work in progress.** The firmware is not written yet. This README describes
-> the hardware and the planned behaviour.
+> **Status: in use, still in development.** Firmware update over WiFi is not available yet;
+> flash over USB.
 
-## Features (planned for v1)
+## Features
 
-- Web page for smartphones, served by the node itself – no app needed
-- Each of the 4 spots adjustable in red, green, blue and white, or all spots linked
+- Web page for smartphones, served by the node itself – no app needed; in German or English
+  (follows the browser, can be changed in the settings)
+- Each of the 4 spots adjustable in red, green, blue and white with its own brightness, or all spots alike
+- Colour sequences per spot: several colours with their own time per colour and fade
 - Master dimmer, strobe and blackout
-- Save and recall scenes
+- Save, recall, rename and reorder scenes (drag the tiles); undo for 15 seconds
+- White calibration, so a colour keeps its brightness when the white LEDs help with pale colours
 - Restores the last state after power-up
 - Joins your home WiFi; opens its own WiFi "Pocket-DMX" when there is none (also for use away from home)
 - Continuous, standard-compliant DMX512 output (ANSI E1.11)

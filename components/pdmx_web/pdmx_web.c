@@ -265,22 +265,26 @@ static esp_err_t wifi_post(httpd_req_t *req)
     free(body);
     const cJSON *ssid = cJSON_GetObjectItemCaseSensitive(root, "ssid");
     const cJSON *pass = cJSON_GetObjectItemCaseSensitive(root, "pass");
-    const char *msg = NULL;
+    const char *msg = NULL, *code = NULL;
     if (!cJSON_IsString(ssid) || strlen(ssid->valuestring) == 0 || strlen(ssid->valuestring) > 32) {
-        msg = "Ungültiger Netzwerkname.";
+        code = "bad_ssid";
+        msg = "Invalid network name.";
     } else if (pass && !cJSON_IsString(pass)) {
-        msg = "Ungültiges Passwort.";
+        code = "bad_pass";
+        msg = "Invalid password.";
     } else {
         size_t pl = pass ? strlen(pass->valuestring) : 0;
         bool hex = pl == 64 && strspn(pass->valuestring, "0123456789abcdefABCDEF") == 64;
         if (pl != 0 && (pl < 8 || (pl > 63 && !hex))) {
-            msg = "Das Passwort muss 8 bis 63 Zeichen lang sein.";
+            code = "pass_length";
+            msg = "The password must be 8 to 63 characters long.";
         }
     }
     esp_err_t err;
     if (msg) {
         cJSON *o = cJSON_CreateObject();
         cJSON_AddBoolToObject(o, "ok", false);
+        cJSON_AddStringToObject(o, "code", code);
         cJSON_AddStringToObject(o, "msg", msg);
         char *js = cJSON_PrintUnformatted(o);
         err = send_json(req, "400 Bad Request", js ? js : "{\"ok\":false}");
@@ -292,7 +296,7 @@ static esp_err_t wifi_post(httpd_req_t *req)
             err = send_json(req, "200 OK", "{\"ok\":true}");
         } else {
             err = send_json(req, "500 Internal Server Error",
-                            "{\"ok\":false,\"msg\":\"Speichern im Node fehlgeschlagen.\"}");
+                            "{\"ok\":false,\"code\":\"store_wifi\",\"msg\":\"Could not store on the node.\"}");
         }
     }
     cJSON_Delete(root);
@@ -308,7 +312,7 @@ static esp_err_t selftest_post(httpd_req_t *req)
         return send_json(req, "415 Unsupported Media Type", "{\"ok\":false}");
     }
     char *js = s_cfg.on_selftest ? s_cfg.on_selftest() : NULL;
-    esp_err_t err = send_json(req, "200 OK", js ? js : "{\"ok\":false,\"msg\":\"Selbsttest nicht verfügbar.\"}");
+    esp_err_t err = send_json(req, "200 OK", js ? js : "{\"ok\":false,\"result\":\"not_run\",\"code\":\"selftest_unavailable\",\"msg\":\"Self-test not available.\"}");
     free(js);
     return err;
 }
@@ -331,7 +335,7 @@ static esp_err_t reboot_post(httpd_req_t *req)
 static esp_err_t ota_post(httpd_req_t *req)
 {
     send_json(req, "501 Not Implemented",
-              "{\"ok\":false,\"msg\":\"Update über WLAN kommt in einer späteren Version.\"}");
+              "{\"ok\":false,\"code\":\"ota_later\",\"msg\":\"Update over WiFi comes in a later version.\"}");
     return ESP_FAIL;                       /* close instead of reading an uploaded file to the end */
 }
 

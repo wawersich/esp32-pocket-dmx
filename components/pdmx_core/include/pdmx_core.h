@@ -239,7 +239,8 @@ char *pdmx_json_state(const pdmx_light_t *l, const uint8_t dmx[PDMX_FIXTURE_CHAN
 /* The scene list is printed scene by scene into one buffer (small memory peak); NULL if out of memory. */
 char *pdmx_json_scenes(const pdmx_scenes_t *sc);
 char *pdmx_json_info(const pdmx_info_t *info);
-char *pdmx_json_error(const char *msg);
+/* code: fixed id the page translates (see docs/protocol.md); msg: English text for logs and as fallback. */
+char *pdmx_json_error(const char *code, const char *msg);
 
 #ifdef __cplusplus
 }

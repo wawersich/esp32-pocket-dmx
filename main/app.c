@@ -213,6 +213,7 @@ static void on_ws_message(int fd, const char *data, size_t len)
 {
     pdmx_msg_t m;
     const char *err = pdmx_msg_parse(data, len, &m);
+    const char *code = "invalid";             /* id for the page; parser errors are all "invalid" */
     char *info = NULL;
     pdmx_scenes_t *scenes = NULL;              /* copy for the list, built after the lock */
     uint32_t dirty = 0;                        /* scene slots to write to flash */
@@ -247,7 +248,8 @@ static void on_ws_message(int fd, const char *data, size_t len)
                 }
                 int slot = pdmx_scene_save(&s_scenes, m.scene.name, &v);
                 if (slot < 0) {
-                    err = "Höchstens 16 Szenen. Bitte erst eine löschen.";
+                    code = "scenes_full";
+                    err = "At most 16 scenes. Delete one first.";
                 } else {
                     dirty = (uint32_t)1 << slot;
                     if (m.scene.has_to) {
@@ -257,23 +259,27 @@ static void on_ws_message(int fd, const char *data, size_t len)
             } else if (m.scene.op == PDMX_SCENE_DELETE) {
                 int slot = pdmx_scene_delete(&s_scenes, m.scene.name);
                 if (slot < 0) {
-                    err = "Diese Szene gibt es nicht mehr.";
+                    code = "scene_gone";
+                    err = "This scene no longer exists.";
                 } else {
                     dirty = (uint32_t)1 << slot;
                 }
             } else if (m.scene.op == PDMX_SCENE_RENAME) {
                 int slot = pdmx_scene_rename(&s_scenes, m.scene.name, m.scene.new_name);
                 if (slot == -1) {
-                    err = "Diese Szene gibt es nicht mehr.";
+                    code = "scene_gone";
+                    err = "This scene no longer exists.";
                 } else if (slot == -2) {
-                    err = "Eine Szene mit diesem Namen gibt es schon.";
+                    code = "name_taken";
+                    err = "A scene with this name already exists.";
                 } else {
                     dirty = (uint32_t)1 << slot;
                 }
             } else if (m.scene.op == PDMX_SCENE_MOVE) {
                 int32_t changed = pdmx_scene_move(&s_scenes, m.scene.name, m.scene.to);
                 if (changed < 0) {
-                    err = "Diese Szene gibt es nicht mehr.";
+                    code = "scene_gone";
+                    err = "This scene no longer exists.";
                 } else {
                     dirty = (uint32_t)changed;
                 }
@@ -281,13 +287,15 @@ static void on_ws_message(int fd, const char *data, size_t len)
                 restart_sequences_locked();
                 light_changed_locked();
             } else {
-                err = "Diese Szene gibt es nicht mehr.";
+                code = "scene_gone";
+                err = "This scene no longer exists.";
             }
             scenes = scenes_copy_locked();
             if (!scenes && dirty) {
                 /* no memory for a copy: write straight from the live scenes, under the lock */
                 if (pdmx_store_save_scenes(&s_scenes, dirty) != ESP_OK) {
-                    err = "Szene konnte nicht dauerhaft gespeichert werden.";
+                    code = "store_scene";
+                    err = "Scene could not be stored.";
                 }
                 dirty = 0;
             }
@@ -314,14 +322,16 @@ static void on_ws_message(int fd, const char *data, size_t len)
 
     /* flash writes outside s_mx: the 20 ms clock of the sequences keeps running */
     if (dirty && scenes && pdmx_store_save_scenes(scenes, dirty) != ESP_OK) {
-        err = "Szene konnte nicht dauerhaft gespeichert werden.";
+        code = "store_scene";
+        err = "Scene could not be stored.";
     }
     if (save_cfg && pdmx_store_save_dmx_cfg(&cfg) != ESP_OK) {
-        err = "Einstellung konnte nicht dauerhaft gespeichert werden.";
+        code = "store_config";
+        err = "Setting could not be stored.";
     }
     if (err) {
         ESP_LOGW(TAG, "message rejected: %s", err);
-        pdmx_web_send(fd, pdmx_json_error(err));
+        pdmx_web_send(fd, pdmx_json_error(code, err));
     }
     if (scenes) {
         char *list = scenes_json_from(scenes);
@@ -348,6 +358,8 @@ static char *selftest_json(const pdmx_selftest_t *r)
     cJSON_AddNumberToObject(o, "interval_us", r->interval_us);
     cJSON_AddNumberToObject(o, "min_gap_us", r->min_gap_us);
     cJSON_AddNumberToObject(o, "slots", r->slots);
+    cJSON_AddNumberToObject(o, "min_gap_limit_us", r->min_gap_limit_us);
+    cJSON_AddStringToObject(o, "result", r->result ? r->result : "not_run");
     cJSON_AddStringToObject(o, "msg", r->msg);
     char *s = cJSON_PrintUnformatted(o);
     cJSON_Delete(o);
