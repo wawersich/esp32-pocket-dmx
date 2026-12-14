@@ -7,8 +7,7 @@ Smartphone-Browser steuern. Gebaut mit ESP-IDF.
 
 [English version](README.md)
 
-> **Stand: in Benutzung, wird weiterentwickelt.** Firmware-Update über WLAN gibt es noch nicht;
-> geflasht wird über USB.
+> **Stand: in Benutzung, wird weiterentwickelt.**
 
 ## Funktionen
 
@@ -22,6 +21,7 @@ Smartphone-Browser steuern. Gebaut mit ESP-IDF.
 - Stellt nach dem Einschalten den letzten Zustand wieder her
 - Wählt sich ins Heimnetz ein; ohne Heimnetz öffnet er ein eigenes WLAN „Pocket-DMX“ (auch für unterwegs)
 - Durchgehende, normgerechte DMX512-Ausgabe (ANSI E1.11)
+- Firmware-Update über WLAN aus der Seite, mit automatischer Rückkehr zur bisherigen Firmware
 
 ## Hardware
 
@@ -71,6 +71,14 @@ idf.py -p /dev/ttyACM0 flash
 ```
 
 Klappt das Flashen nicht, die BOOT-Taste am XIAO gedrückt halten und dabei das USB-Kabel einstecken.
+Das erste Flashen muss per USB mit `idf.py flash` passieren (es schreibt auch den Startlader).
+
+## Update über WLAN
+
+Einstellungen (Zahnrad) → „Firmware-Update“: `build/esp32-pocket-dmx.bin` wählen und „Hochladen“ tippen.
+Der Node prüft die Datei, schreibt sie neben die laufende Firmware und startet neu. Szenen und
+Einstellungen bleiben erhalten. Startet die neue Firmware nicht richtig, kehrt der Node von selbst zur
+bisherigen zurück. Ein Update-Passwort gibt es nicht: Wer die Seite öffnen kann, kann auch updaten.
 
 ## Erster Start
 

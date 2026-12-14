@@ -21,7 +21,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from readme_screenshots import PAGE, Chrome  # noqa: E402
 
-HOOK = ("window.T={L,t,get lang(){return lang},stText,errText,toast,get curScene(){return curScene},"
+HOOK = ("window.T={L,t,get lang(){return lang},stText,errText,toast,fwCheck,apply,S,get curScene(){return curScene},"
         "get sel(){return sel},get tab(){return tab}};\n")
 START = "applyLang();\nrenderAll();\nconnect();"
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|nicht|mit|aus|Szene|Szenen|Farbe|Helligkeit|Gesamt|Speichern|"
@@ -113,6 +113,32 @@ async def main():
         for r, en_text, _ in SELFTEST:
             got = await c.js(f"T.stText({json.dumps(r)})")
             check(f"English self-test {r['result']}{' ' + r['code'] if 'code' in r else ''}", got.startswith(en_text), got)
+
+        # firmware file check before uploading (same rules as the node)
+        fw = os.path.join(os.path.dirname(PAGE), "..", "..", "build", "esp32-pocket-dmx.bin")
+        if os.path.exists(fw):
+            head = list(open(fw, "rb").read(180))
+            for name, data, fname, want in [("own firmware", head, "x.bin", True), ("JPEG", [0xFF, 0xD8, 0xFF] + head[3:], "x.bin", False),
+                                             ("other project", head[:80] + list(b"other".ljust(32, b"\0")), "x.bin", False),
+                                             ("not .bin", head, "x.jpg", False)]:
+                got = await c.js(f"T.fwCheck(new File([new Uint8Array({json.dumps(data)}), new Uint8Array(4096)], {json.dumps(fname)}))", )
+                check(f"file check: {name} -> {want}", bool(got) is want and (not got or got["build"] == bytes(open(fw, "rb").read(180)[176:180]).hex()), got)
+        else:
+            print("   (no build/esp32-pocket-dmx.bin: file check skipped)")
+
+        # after an update: the page tells whether the new firmware runs or the node went back
+        for name, build, uptime, trial, want, kept in [
+                ("still the old firmware", "aaaa0000", 9999, False, "", True),
+                ("new firmware on trial", "bbbb1111", 3, True, "The new firmware has started and is still being checked …", True),
+                ("new firmware confirmed", "bbbb1111", 40, False, "Update done: version 9.9 is running now.", False),
+                ("node went back", "aaaa0000", 3, False, "The new firmware did not start. The previous one is running again.", False)]:
+            got = await c.js(f"""(sessionStorage.setItem('pdmx-ota', JSON.stringify({{want: 'bbbb1111', at: Date.now() - 60000}})),
+                document.getElementById('fwmsg').textContent = '',
+                T.apply({{type: 'info', info: Object.assign((({{trial, ...rest}}) => rest)(T.S.info), {{build: '{build}', version: '9.9', uptime: {uptime}}},
+                                                            {'{trial: true}' if trial else '{}'})}}),
+                [document.getElementById('fwmsg').textContent, sessionStorage.getItem('pdmx-ota') !== null])""")
+            check(f"after update: {name}", got == [want, kept], got)
+        await c.js("sessionStorage.removeItem('pdmx-ota'); T.toast(() => T.errText({code: 'invalid', msg: 'Invalid spot.'}))")
 
         # switch to German while running
         before = await c.js("[T.curScene, T.sel, T.tab, document.querySelectorAll('#scenes .scene.cur').length]")

@@ -33,6 +33,7 @@ static uint8_t s_pending[PDMX_UNIVERSE];   /* written by the application */
 static pdmx_dmx_cfg_t s_cfg;               /* guarded by s_lock */
 static uint8_t s_tx[1 + PDMX_UNIVERSE];    /* start code + slots, owned by the task */
 static volatile uint32_t s_frames;
+static volatile uint32_t s_max_gap_us;     /* longest break-to-break time since the last query */
 static volatile uint32_t s_universe_gen;   /* counts pdmx_dmx_set_universe calls */
 static SemaphoreHandle_t s_test_mutex;
 static TaskHandle_t s_task;                 /* sender task, notified on config changes */
@@ -60,7 +61,11 @@ static void dmx_task(void *arg)
         if (since < DMX_SEND_GAP_US) {
             esp_rom_delay_us((uint32_t)(DMX_SEND_GAP_US - since));
         }
-        last_break = esp_timer_get_time();
+        int64_t now_break = esp_timer_get_time();
+        if (last_break && now_break - last_break > s_max_gap_us) {
+            s_max_gap_us = (uint32_t)(now_break - last_break);
+        }
+        last_break = now_break;
 
         /* BREAK and MARK AFTER BREAK by inverting the idle line; interrupts can only make them longer */
         uart_set_line_inverse(DMX_UART, UART_SIGNAL_TXD_INV);
@@ -154,6 +159,13 @@ void pdmx_dmx_get_channels(uint16_t addr, uint8_t out[PDMX_FIXTURE_CHANNELS])
     taskENTER_CRITICAL(&s_lock);
     memcpy(out, &s_pending[addr - 1], PDMX_FIXTURE_CHANNELS);
     taskEXIT_CRITICAL(&s_lock);
+}
+
+uint32_t pdmx_dmx_max_gap_us(void)
+{
+    uint32_t g = s_max_gap_us;
+    s_max_gap_us = 0;                       /* a lost maximum between these two lines does not matter */
+    return g;
 }
 
 float pdmx_dmx_fps(void)

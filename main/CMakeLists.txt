@@ -1,7 +1,12 @@
 idf_component_register(SRCS "main.c" "app.c"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES pdmx_core pdmx_dmx pdmx_store pdmx_net pdmx_web pdmx_led
-                                     esp_driver_tsens esp_timer esp_app_format nvs_flash)
+                                     esp_driver_tsens esp_timer esp_app_format nvs_flash app_update)
+
+# test build that crashes 3 s after start, to check that an update falls back to the old firmware
+if(PDMX_TEST_CRASH)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE PDMX_TEST_CRASH=1)
+endif()
 
 # The page is embedded gzip-compressed and served with Content-Encoding: gzip.
 idf_build_get_property(python PYTHON)

@@ -1,4 +1,5 @@
 #include "pdmx_net.h"
+#include "pdmx_core.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -564,9 +565,9 @@ bool pdmx_net_is_own_host(const char *host)
     if (colon) {
         *colon = '\0';                         /* drop the port */
     }
-    /* also "pocket-dmx.<router domain>", e.g. pocket-dmx.fritz.box */
-    if (strcasecmp(h, PDMX_NET_HOSTNAME) == 0 || strncasecmp(h, PDMX_NET_HOSTNAME ".", sizeof(PDMX_NET_HOSTNAME)) == 0 ||
-        strcmp(h, PDMX_NET_AP_IP) == 0) {
+    /* also "pocket-dmx.<router domain>" (e.g. pocket-dmx.fritz.box), but only known local ones:
+     * "pocket-dmx.<any domain>" could be a DNS-rebinding page */
+    if (pdmx_host_name_ok(h, PDMX_NET_HOSTNAME) || strcmp(h, PDMX_NET_AP_IP) == 0) {
         return true;
     }
     if (!s_mutex) {

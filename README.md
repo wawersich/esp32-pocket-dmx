@@ -7,8 +7,7 @@ smartphone browser. Built with ESP-IDF.
 
 [Deutsche Version](README.de.md)
 
-> **Status: in use, still in development.** Firmware update over WiFi is not available yet;
-> flash over USB.
+> **Status: in use, still in development.**
 
 ## Features
 
@@ -22,6 +21,7 @@ smartphone browser. Built with ESP-IDF.
 - Restores the last state after power-up
 - Joins your home WiFi; opens its own WiFi "Pocket-DMX" when there is none (also for use away from home)
 - Continuous, standard-compliant DMX512 output (ANSI E1.11)
+- Firmware update over WiFi from the page, with automatic fallback to the previous firmware
 
 ## Hardware
 
@@ -71,6 +71,14 @@ idf.py -p /dev/ttyACM0 flash
 ```
 
 If flashing fails, hold the BOOT button on the XIAO while plugging in the USB cable.
+The first flash must be done over USB with `idf.py flash` (it also writes the bootloader).
+
+## Update over WiFi
+
+Settings (gear) → "Firmware update": choose `build/esp32-pocket-dmx.bin` and tap "Upload". The node
+checks the file, writes it next to the running firmware and restarts. Scenes and settings stay.
+If the new firmware does not start properly, the node goes back to the previous one by itself.
+There is no update password: anyone who can open the page can update.
 
 ## First start
 

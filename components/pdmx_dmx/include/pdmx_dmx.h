@@ -29,6 +29,9 @@ void pdmx_dmx_get_channels(uint16_t addr, uint8_t out[PDMX_FIXTURE_CHANNELS]);
 /* Frames per second since the previous call (single caller). */
 float pdmx_dmx_fps(void);
 
+/* Longest break-to-break time since the previous call (single caller), in µs. */
+uint32_t pdmx_dmx_max_gap_us(void);
+
 typedef struct {
     bool ok;
     bool timing_ok;

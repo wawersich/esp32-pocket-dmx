@@ -219,6 +219,8 @@ bool pdmx_scene_unpack(const uint8_t *buf, size_t len, pdmx_scene_t *s);
 
 typedef struct {
     const char *version;
+    const char *build;                /* start of the firmware hash, NULL = leave out */
+    bool trial;                       /* firmware from an update, not yet confirmed; sent only when true */
     const char *ip;
     bool has_rssi;
     int rssi;
@@ -241,6 +243,24 @@ char *pdmx_json_scenes(const pdmx_scenes_t *sc);
 char *pdmx_json_info(const pdmx_info_t *info);
 /* code: fixed id the page translates (see docs/protocol.md); msg: English text for logs and as fallback. */
 char *pdmx_json_error(const char *code, const char *msg);
+
+/* ---------- requests and firmware updates ---------- */
+
+/* Is `host` (from the Host header, port allowed) one of this node's names? Accepted: `name`,
+ * `name.local` and `name.<local router suffix>` (lan, home, home.arpa, localdomain, internal,
+ * fritz.box, speedport.ip). Any other domain could be a DNS-rebinding page. IPs are checked
+ * by the caller. */
+bool pdmx_host_name_ok(const char *host, const char *name);
+
+/* Start of an uploaded firmware file: image header, first segment header and the app description
+ * up to the project name. */
+#define PDMX_IMG_HEAD_LEN  112
+typedef enum {
+    PDMX_IMG_OK,      /* an ESP32-S3 firmware of `project` */
+    PDMX_IMG_MORE,    /* fewer than PDMX_IMG_HEAD_LEN bytes yet */
+    PDMX_IMG_BAD,     /* anything else: another chip, project, or no firmware at all */
+} pdmx_img_t;
+pdmx_img_t pdmx_image_check(const uint8_t *buf, size_t len, const char *project);
 
 #ifdef __cplusplus
 }

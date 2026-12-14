@@ -959,6 +959,55 @@ static void test_json_info_and_error(void)
     free(js);
 }
 
+static void test_host_name(void)
+{
+    const char *n = "pocket-dmx";
+    TEST_ASSERT_TRUE(pdmx_host_name_ok("pocket-dmx", n));
+    TEST_ASSERT_TRUE(pdmx_host_name_ok("pocket-dmx.local", n));
+    TEST_ASSERT_TRUE(pdmx_host_name_ok("Pocket-DMX.LOCAL:80", n));
+    TEST_ASSERT_TRUE(pdmx_host_name_ok("pocket-dmx.local.", n));
+    TEST_ASSERT_TRUE(pdmx_host_name_ok("pocket-dmx.fritz.box", n));
+    TEST_ASSERT_TRUE(pdmx_host_name_ok("pocket-dmx.home.arpa", n));
+    TEST_ASSERT_TRUE(pdmx_host_name_ok("pocket-dmx.lan", n));
+    /* a rebinding page uses a domain of its own */
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("pocket-dmx.evil.example", n));
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("pocket-dmx.local.evil.example", n));
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("pocket-dmx.box.evil.example", n));
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("pocket-dmx.box", n));          /* .box is a public ending */
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("[fe80::1]:80", n));
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("pocket-dmxx.local", n));
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("evil.example", n));
+    TEST_ASSERT_FALSE(pdmx_host_name_ok("", n));
+    TEST_ASSERT_FALSE(pdmx_host_name_ok(NULL, n));
+    char longer[200];
+    memset(longer, 'a', sizeof(longer) - 1);
+    longer[sizeof(longer) - 1] = '\0';
+    TEST_ASSERT_FALSE(pdmx_host_name_ok(longer, n));
+}
+
+static void test_image_check(void)
+{
+    uint8_t b[PDMX_IMG_HEAD_LEN] = {0};
+    b[0] = 0xE9; b[1] = 6; b[12] = 9; b[13] = 0;
+    b[32] = 0x32; b[33] = 0x54; b[34] = 0xCD; b[35] = 0xAB;
+    strcpy((char *)b + 48, "0.1.0");
+    strcpy((char *)b + 80, "esp32-pocket-dmx");
+    TEST_ASSERT_EQUAL(PDMX_IMG_OK, pdmx_image_check(b, sizeof(b), "esp32-pocket-dmx"));
+    TEST_ASSERT_EQUAL(PDMX_IMG_MORE, pdmx_image_check(b, sizeof(b) - 1, "esp32-pocket-dmx"));
+    TEST_ASSERT_EQUAL(PDMX_IMG_BAD, pdmx_image_check(b, sizeof(b), "other-project"));
+    uint8_t c[sizeof(b)];
+    memcpy(c, b, sizeof(b)); c[0] = 0xFF;                      /* e.g. a JPEG */
+    TEST_ASSERT_EQUAL(PDMX_IMG_BAD, pdmx_image_check(c, sizeof(c), "esp32-pocket-dmx"));
+    memcpy(c, b, sizeof(b)); c[12] = 0;                         /* plain ESP32 */
+    TEST_ASSERT_EQUAL(PDMX_IMG_BAD, pdmx_image_check(c, sizeof(c), "esp32-pocket-dmx"));
+    memcpy(c, b, sizeof(b)); c[32] = 0;                         /* no app description */
+    TEST_ASSERT_EQUAL(PDMX_IMG_BAD, pdmx_image_check(c, sizeof(c), "esp32-pocket-dmx"));
+    memcpy(c, b, sizeof(b)); memset(c + 80, 'x', 32);           /* name without end */
+    TEST_ASSERT_EQUAL(PDMX_IMG_BAD, pdmx_image_check(c, sizeof(c), "esp32-pocket-dmx"));
+    memcpy(c, b, sizeof(b)); c[1] = 0;                          /* no segments */
+    TEST_ASSERT_EQUAL(PDMX_IMG_BAD, pdmx_image_check(c, sizeof(c), "esp32-pocket-dmx"));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -991,5 +1040,7 @@ int main(void)
     RUN_TEST(test_scene_blob);
     RUN_TEST(test_json_state);
     RUN_TEST(test_json_info_and_error);
+    RUN_TEST(test_host_name);
+    RUN_TEST(test_image_check);
     return UNITY_END();
 }

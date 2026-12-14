@@ -87,14 +87,16 @@ message, and immediately when the WLAN status changes (connected, lost, own
 WLAN on or off, failed attempt), so the page can follow "Verbinden".
 
 ```json
-{"type":"info","info":{"version":"0.1.0","ip":"192.168.178.57","rssi":-58,
+{"type":"info","info":{"version":"0.1.0-6937e7a","build":"b92a0248","ip":"192.168.178.57","rssi":-58,
  "temp":43.5,"uptime":3720,"fps":100.0,"ssid":"Heimnetz","addr":1,
  "mode":"sta","frame":"short","interval":10,"white":[255,255,255]}}
 ```
 
 | Field      | Meaning                                                                 |
 |------------|-------------------------------------------------------------------------|
-| `version`  | firmware version                                                        |
+| `version`  | firmware version: `0.1.0-<git state>` (`-dirty` with uncommitted changes) |
+| `build`    | start of the firmware's SHA-256; changes with every build (the page uses it to see whether an update started) |
+| `trial`    | `true` while a firmware from an update is not yet confirmed; omitted otherwise |
 | `ip`       | address in the home network, or `192.168.4.1` without one               |
 | `rssi`     | home network signal in dBm, `null` when not connected                   |
 | `temp`     | chip temperature in °C; omitted if the sensor is unavailable           |
@@ -223,10 +225,41 @@ The answer is an `info` message to all clients.
 | POST   | `/api/wifi`       | `{"ssid":"…","pass":"…"}`; stores the home network and connects to it after answering `{"ok":true}`. Refused: 400 with `{"ok":false,"code":…,"msg":…}`, `code` one of `bad_ssid`, `bad_pass`, `pass_length` (not 8 to 63 characters or 64 hex digits); 500 with `store_wifi` |
 | POST   | `/api/selftest`   | runs the DMX self-test, answers its result (below)                       |
 | POST   | `/api/reboot`     | answers `{"ok":true}`, then restarts                                     |
-| POST   | `/api/ota`        | firmware update; not available yet: answers 501 with `code` `ota_later`   |
+| POST   | `/api/ota`        | firmware update (below)                                                   |
 
 Every POST except `/api/ota` must be sent as `Content-Type: application/json`;
-otherwise the node answers 415 with `{"ok":false}` (no `code`).
+otherwise the node answers 415 with `{"ok":false}` (no `code`). Every request must name the node
+in `Host`: `pocket-dmx`, `pocket-dmx.local`, `pocket-dmx.` plus a local router suffix (`lan`,
+`home`, `home.arpa`, `localdomain`, `internal`, `fritz.box`, `speedport.ip`), or one of the
+node's addresses; anything else is refused with 403 (protection against DNS rebinding).
+
+### Firmware update
+
+`POST /api/ota` with the `.bin` file as body, `Content-Type: application/octet-stream` and
+`Content-Length`. There is no password: anyone who reaches the page may update (owner's decision).
+A foreign web page cannot: the content type needs a CORS preflight the node never grants, and
+`Host` and `Origin` must be the node.
+
+The node checks the start of the file before writing (ESP image, chip ESP32-S3, project
+`esp32-pocket-dmx`), writes it to the other firmware slot, checks the whole image at the end and
+only then switches. Answers:
+
+| Status | `code`        | meaning                                                              |
+|--------|---------------|----------------------------------------------------------------------|
+| 200    | –             | `{"ok":true}`; the node stores pending settings and restarts about 0.5 s later |
+| 400    | `bad_image`   | not a firmware of this project; nothing was written                  |
+| 400    | `damaged`     | the image failed its checksum; the old firmware keeps running        |
+| 409    | `ota_busy`    | an update just finished (restart pending), or the running firmware is still on trial |
+| 411    | `bad_image`   | no body                                                              |
+| 413    | `too_big`     | larger than the firmware slot; the node closes at once, the answer may be lost |
+| 415    | –             | wrong content type                                                   |
+| 500    | `ota_failed`  | writing failed; the old firmware keeps running                       |
+
+Refusals other than 413 read the rest of the upload first, so the answer reaches the browser.
+
+A new firmware starts on trial. It confirms itself after 30 s once a phone has the page open,
+or after 60 s with a WLAN up. Any restart before that (crash, power loss, "Neu starten") brings
+the previous firmware back. A firmware flashed over USB needs no confirmation.
 
 Self-test result:
 

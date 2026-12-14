@@ -57,7 +57,7 @@ class Chrome:
                 return m.get("result", {})
 
     async def js(self, expr):
-        return (await self.cmd("Runtime.evaluate", expression=expr, returnByValue=True))["result"].get("value")
+        return (await self.cmd("Runtime.evaluate", expression=expr, returnByValue=True, awaitPromise=True))["result"].get("value")
 
     async def shot(self):
         return base64.b64decode((await self.cmd("Page.captureScreenshot", format="png"))["data"])

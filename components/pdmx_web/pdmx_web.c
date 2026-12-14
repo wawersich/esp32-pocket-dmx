@@ -1,12 +1,16 @@
 #include "pdmx_web.h"
+#include "pdmx_core.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "cJSON.h"
+#include "esp_app_desc.h"
 #include "esp_check.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "pdmx_net.h"
 
 #define MAX_SOCKETS   12
@@ -332,11 +336,160 @@ static esp_err_t reboot_post(httpd_req_t *req)
     return err;
 }
 
+/* ---------- firmware update over WiFi ---------- */
+
+#define OTA_BUF_LEN       4096
+#define OTA_MAX_TIMEOUTS  6                /* x recv_wait_timeout (5 s) without data: give up */
+
+static bool s_ota_done;                    /* new firmware is set to boot: no further update until restart */
+
+/* Receive up to `len` bytes; 0 = the sender closed, <0 = error or too many timeouts. */
+static int ota_recv(httpd_req_t *req, char *buf, size_t len)
+{
+    for (int timeouts = 0;;) {
+        int r = httpd_req_recv(req, buf, len);
+        if (r != HTTPD_SOCK_ERR_TIMEOUT) {
+            return r;
+        }
+        if (++timeouts >= OTA_MAX_TIMEOUTS) {
+            return -1;
+        }
+    }
+}
+
+/* Read and drop the rest of the upload, so that a refusal reaches the browser: answering with unread
+ * data left makes the connection reset, and the browser then only sees "connection lost". */
+static bool ota_drain(httpd_req_t *req, char *buf, size_t left)
+{
+    while (left > 0) {
+        int r = ota_recv(req, buf, left < OTA_BUF_LEN ? left : OTA_BUF_LEN);
+        if (r <= 0) {
+            return false;
+        }
+        left -= (size_t)r;
+    }
+    return true;
+}
+
+static esp_err_t ota_answer(httpd_req_t *req, const char *status, const char *code, const char *msg)
+{
+    char js[160];
+    snprintf(js, sizeof(js), "{\"ok\":false,\"code\":\"%s\",\"msg\":\"%s\"}", code, msg);
+    ESP_LOGW(TAG, "update refused: %s", msg);
+    return send_json(req, status, js);
+}
+
+/* Refuse after reading the rest; if the rest cannot be read, the connection is closed instead. */
+static esp_err_t ota_refuse(httpd_req_t *req, char *buf, size_t left, const char *status, const char *code, const char *msg)
+{
+    bool drained = ota_drain(req, buf, left);
+    free(buf);
+    if (!drained) {
+        ESP_LOGW(TAG, "update refused (%s), upload broke off", msg);
+        return ESP_FAIL;
+    }
+    return ota_answer(req, status, code, msg);
+}
+
+/* POST /api/ota: the body is a firmware file of this project (application/octet-stream). Anyone who
+ * reaches the page may update (owner, 2026-12-14); foreign web pages cannot: Host must be the node,
+ * Origin must match, and the content type needs a CORS preflight the node never grants. */
 static esp_err_t ota_post(httpd_req_t *req)
 {
-    send_json(req, "501 Not Implemented",
-              "{\"ok\":false,\"code\":\"ota_later\",\"msg\":\"Update over WiFi comes in a later version.\"}");
-    return ESP_FAIL;                       /* close instead of reading an uploaded file to the end */
+    if (!for_this_node(req) || !same_origin(req)) {
+        return refuse(req);
+    }
+    char ct[40];
+    if (httpd_req_get_hdr_value_str(req, "Content-Type", ct, sizeof(ct)) != ESP_OK ||
+        strncmp(ct, "application/octet-stream", 24) != 0) {
+        return send_json(req, "415 Unsupported Media Type", "{\"ok\":false}");
+    }
+    size_t total = req->content_len;
+    const esp_partition_t *part = esp_ota_get_next_update_partition(NULL);
+    if (total == 0) {
+        return ota_answer(req, "411 Length Required", "bad_image", "No file or no length.");
+    }
+    if (!part || total > part->size) {
+        ota_answer(req, "413 Content Too Large", "too_big", "File larger than the firmware area.");
+        return ESP_FAIL;                   /* far too much to read: close */
+    }
+    char *buf = malloc(OTA_BUF_LEN);       /* the server task has only 8 KB of stack */
+    if (!buf) {
+        return ota_answer(req, "500 Internal Server Error", "ota_failed", "Out of memory.");
+    }
+    if (s_ota_done) {
+        return ota_refuse(req, buf, total, "409 Conflict", "ota_busy", "An update is done, the node restarts.");
+    }
+
+    /* collect the start of the file before anything is written */
+    size_t got = 0, need = total < PDMX_IMG_HEAD_LEN ? total : PDMX_IMG_HEAD_LEN;
+    while (got < need) {
+        int r = ota_recv(req, buf + got, need - got);
+        if (r <= 0) {
+            free(buf);
+            return ESP_FAIL;
+        }
+        got += (size_t)r;
+    }
+    if (pdmx_image_check((const uint8_t *)buf, got, esp_app_get_description()->project_name) != PDMX_IMG_OK) {
+        return ota_refuse(req, buf, total - got, "400 Bad Request", "bad_image", "Not a firmware for this node.");
+    }
+
+    esp_ota_handle_t h;
+    esp_err_t err = esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &h);
+    if (err == ESP_ERR_OTA_ROLLBACK_INVALID_STATE) {
+        /* the running firmware is still on trial (see app.c): it must be confirmed first */
+        return ota_refuse(req, buf, total - got, "409 Conflict", "ota_busy", "The running firmware is still on trial.");
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "esp_ota_begin: %s", esp_err_to_name(err));
+        return ota_refuse(req, buf, total - got, "500 Internal Server Error", "ota_failed", "Could not start writing.");
+    }
+    ESP_LOGI(TAG, "update: %u bytes to %s", (unsigned)total, part->label);
+    size_t done = 0;
+    for (;;) {
+        if (got > 0) {
+            err = esp_ota_write(h, buf, got);
+            if (err != ESP_OK) {
+                ESP_LOGE(TAG, "esp_ota_write: %s", esp_err_to_name(err));
+                esp_ota_abort(h);
+                return ota_refuse(req, buf, total - done - got, "500 Internal Server Error", "ota_failed", "Writing failed.");
+            }
+            done += got;
+            got = 0;
+        }
+        if (done >= total) {
+            break;
+        }
+        size_t want = total - done < OTA_BUF_LEN ? total - done : OTA_BUF_LEN;
+        int r = ota_recv(req, buf, want);
+        if (r <= 0) {
+            ESP_LOGW(TAG, "update broke off after %u of %u bytes", (unsigned)done, (unsigned)total);
+            esp_ota_abort(h);
+            free(buf);
+            return ESP_FAIL;
+        }
+        got = (size_t)r;
+    }
+    free(buf);
+    err = esp_ota_end(h);                  /* checks the whole image (checksum and hash) */
+    if (err == ESP_ERR_OTA_VALIDATE_FAILED) {
+        return ota_answer(req, "400 Bad Request", "damaged", "The file is damaged.");
+    }
+    if (err == ESP_OK) {
+        err = esp_ota_set_boot_partition(part);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "finishing the update: %s", esp_err_to_name(err));
+        return ota_answer(req, "500 Internal Server Error", "ota_failed", "Could not finish the update.");
+    }
+    s_ota_done = true;
+    ESP_LOGI(TAG, "update written, restarting");
+    err = send_json(req, "200 OK", "{\"ok\":true}");
+    if (s_cfg.on_reboot) {
+        s_cfg.on_reboot();                 /* stores pending settings, then restarts */
+    }
+    return err;
 }
 
 /* Captive portal: requests meant for other servers are sent to our page. */

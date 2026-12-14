@@ -254,7 +254,6 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
 
   <h3 data-i18n="fw">Firmware-Update</h3>
   <input type="file" id="fw" accept=".bin" style="font-size:16px;margin-bottom:8px;width:100%">
-  <label for="fwpass" class="note" data-i18n="fw_pass">Update-Passwort</label><span class="pw"><input type="password" id="fwpass" autocomplete="off"><button class="eye" data-for="fwpass" aria-pressed="false"></button></span>
   <div class="acts"><button id="fwgo" aria-pressed="true" data-i18n="fw_go">Hochladen</button></div>
   <progress id="fwprog" max="100" value="0" hidden></progress>
   <p class="note" id="fwmsg"></p>
@@ -342,10 +341,14 @@ de: {
   cal_note: 'Die weißen LEDs sind meist dunkler als Rot, Grün und Blau zusammen und haben einen eigenen Farbton. Stell hier die Mischung ein, die so aussieht wie die voll aufgedrehten weißen LEDs. Dann bleibt eine Farbe gleich hell, wenn „Weiß-LEDs für blasse Farben nutzen“ an ist.',
   cal_show: 'Vergleich an der Lampe zeigen', cal_saved: 'Gespeichert.',
   cal_on: 'Spot 1 und 2 zeigen jetzt die weißen LEDs, Spot 3 und 4 die Mischung. Regler bewegen, bis beide Seiten gleich aussehen. Danach den Vergleich wieder ausschalten.',
-  fw: 'Firmware-Update', fw_pass: 'Update-Passwort', fw_go: 'Hochladen', fw_pick: 'Bitte eine Firmware-Datei (.bin) wählen.',
-  fw_up: 'Lade hoch …', fw_demo: 'Demo: Update geprüft. Der Node würde jetzt neu starten.', fw_ok: 'Update erfolgreich. Der Node startet neu.',
-  fw_badpass: 'Falsches Update-Passwort.', fw_later: 'Update über WLAN kommt in einer späteren Version.', fw_failed: 'Update fehlgeschlagen.',
-  fw_lost: 'Verbindung abgebrochen.', reboot_demo: 'Demo: Der Node würde jetzt neu starten.',
+  fw: 'Firmware-Update', fw_go: 'Hochladen', fw_pick: 'Bitte eine Firmware-Datei (.bin) wählen.',
+  fw_up: 'Lade hoch …', fw_demo: 'Demo: Update geprüft. Der Node würde jetzt neu starten.', fw_ok: 'Update erfolgreich. Der Node startet neu …',
+  fw_lost: 'Verbindung abgebrochen. Die bisherige Firmware läuft weiter.', reboot_demo: 'Demo: Der Node würde jetzt neu starten.',
+  fw_trial: 'Die neue Firmware ist gestartet und wird noch geprüft …',
+  fw_now: 'Update fertig: Jetzt läuft Version {0}.', fw_back: 'Die neue Firmware ist nicht gestartet. Die bisherige läuft wieder.',
+  err_bad_image: 'Das ist keine Firmware für diesen Node.', err_damaged: 'Die Datei ist beschädigt. Die bisherige Firmware läuft weiter.',
+  err_too_big: 'Die Datei ist zu groß für den Node.', err_ota_busy: 'Gerade läuft ein Update, oder die neue Firmware wird noch geprüft. Bitte in einer Minute noch einmal versuchen.',
+  err_ota_failed: 'Das Update ist fehlgeschlagen. Die bisherige Firmware läuft weiter.', i_build: 'Build',
   device: 'Gerät', reboot: 'Neu starten',
   i_ip: 'IP-Adresse', i_wifi: 'WLAN', i_signal: 'Signal', i_temp: 'Temperatur', i_up: 'Laufzeit', i_rate: 'DMX-Rate',
   d_warm: 'Warmweiß', d_sunset: 'Sonnenuntergang', d_party: 'Party',
@@ -403,10 +406,14 @@ en: {
   cal_note: 'The white LEDs are usually darker than red, green and blue together and have their own tint. Set the mix here that looks like the white LEDs at full power. Then a colour keeps its brightness when “Use white LEDs for pale colours” is on.',
   cal_show: 'Show comparison on the fixture', cal_saved: 'Saved.',
   cal_on: 'Spots 1 and 2 now show the white LEDs, spots 3 and 4 the mix. Move the sliders until both sides look the same. Then turn the comparison off again.',
-  fw: 'Firmware update', fw_pass: 'Update password', fw_go: 'Upload', fw_pick: 'Please choose a firmware file (.bin).',
-  fw_up: 'Uploading …', fw_demo: 'Demo: update checked. The node would restart now.', fw_ok: 'Update successful. The node is restarting.',
-  fw_badpass: 'Wrong update password.', fw_later: 'Update over WiFi will come in a later version.', fw_failed: 'Update failed.',
-  fw_lost: 'Connection lost.', reboot_demo: 'Demo: the node would restart now.',
+  fw: 'Firmware update', fw_go: 'Upload', fw_pick: 'Please choose a firmware file (.bin).',
+  fw_up: 'Uploading …', fw_demo: 'Demo: update checked. The node would restart now.', fw_ok: 'Update successful. The node is restarting …',
+  fw_lost: 'Connection lost. The previous firmware keeps running.', reboot_demo: 'Demo: the node would restart now.',
+  fw_trial: 'The new firmware has started and is still being checked …',
+  fw_now: 'Update done: version {0} is running now.', fw_back: 'The new firmware did not start. The previous one is running again.',
+  err_bad_image: 'This is not a firmware for this node.', err_damaged: 'The file is damaged. The previous firmware keeps running.',
+  err_too_big: 'The file is too large for the node.', err_ota_busy: 'An update is running, or the new firmware is still being checked. Please try again in a minute.',
+  err_ota_failed: 'The update failed. The previous firmware keeps running.', i_build: 'Build',
   device: 'Device', reboot: 'Restart',
   i_ip: 'IP address', i_wifi: 'WiFi', i_signal: 'Signal', i_temp: 'Temperature', i_up: 'Uptime', i_rate: 'DMX rate',
   d_warm: 'Warm white', d_sunset: 'Sunset', d_party: 'Party',
@@ -626,7 +633,7 @@ function renderMon() {
 function renderInfo() {
   const I = S.info, h = Math.floor(I.uptime / 3600), m = Math.floor(I.uptime % 3600 / 60);
   const rows = [['Firmware', I.version], [t('i_ip'), I.ip], [t('i_wifi'), I.ssid || '–'], [t('i_signal'), I.rssi == null ? '–' : I.rssi + ' dBm'],
-    [t('i_temp'), typeof I.temp === 'number' ? num(I.temp, 1) + ' °C' : null], [t('i_up'), `${h} h ${m} min`], [t('i_rate'), Math.round(I.fps) + ' Hz']];
+    [t('i_temp'), typeof I.temp === 'number' ? num(I.temp, 1) + ' °C' : null], [t('i_up'), `${h} h ${m} min`], [t('i_rate'), Math.round(I.fps) + ' Hz'], [t('i_build'), I.build]];
   $('info').innerHTML = rows.filter(r => r[1] != null).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
   $('wifistate').textContent = I.mode === 'ap' ? t('w_ap') : t(I.mode === 'apsta' ? 'w_apsta' : 'w_sta', q(I.ssid));
   joinCheck();
@@ -773,9 +780,9 @@ function send(msg, key) {
   else if (live && ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 let toastT, autoOpened = false;
-function toast(x) {                              // x: text key, or a function giving the text
+function toast(x, ms = 4000) {                    // x: text key, or a function giving the text
   const el = $('toast'); put(el, typeof x === 'function' ? x : () => t(x)); el.classList.add('on');
-  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 4000);
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), ms);
 }
 // the node names its errors with a fixed code; its English msg is only the fallback
 const errText = m => { const d = String(m.msg || '').replace(/\.$/, '');   // the sentence ends after the brackets
@@ -822,9 +829,10 @@ function apply(m) {          // server -> client
   if (m.type === 'info' && m.info.pos) { seqFollow(m.info.pos); delete m.info.pos; }
   if (m.type === 'info') {
     // fields the node only sends sometimes must not outlive their message (an old "wrong password")
-    ['net_err', 'heap', 'heap_min'].forEach(k => { if (!(k in m.info)) delete S.info[k]; });
+    ['net_err', 'heap', 'heap_min', 'trial'].forEach(k => { if (!(k in m.info)) delete S.info[k]; });
     if (join) join.heard = Date.now();             // the node is still reachable
     Object.assign(S.info, m.info);
+    fwAfter();
     if (m.info.mode === 'ap' && !autoOpened) {   // setup WLAN: start with choosing the home network
       autoOpened = true; open('setsheet'); loadNets(true);
     }
@@ -931,7 +939,7 @@ function connect() {
 // the browser knowing it (node restarted or lost power, phone was asleep): connect again.
 let lastMsg = 0;
 setInterval(() => {
-  if (!live || Date.now() - lastMsg < 12000) return;
+  if (!live || uploading || Date.now() - lastMsg < 12000) return;   // an upload keeps the node busy
   const old = ws;
   old.onopen = old.onmessage = old.onclose = null;
   try { old.close(); } catch (_) {}
@@ -1379,19 +1387,61 @@ $('wjoin').onclick = async () => {
 };
 
 // firmware update (raw .bin upload with password; simulated in demo mode)
-$('fwgo').onclick = () => {
+// Firmware update: the file goes to the node as it is. The page checks the start of the file like the
+// node does, for a quick answer; the node checks again before writing and the whole file at the end.
+const FW_PROJECT = 'esp32-pocket-dmx', FW_MAX = 3 * 1024 * 1024;
+let uploading = false;
+// returns the file's build id (start of its SHA-256, as the node reports it) and version, or null
+async function fwCheck(f) {
+  if (!/\.bin$/i.test(f.name) || f.size < 180 || f.size > FW_MAX) return null;
+  const b = new Uint8Array(await f.slice(0, 180).arrayBuffer()), str = (i, n) => new TextDecoder().decode(b.slice(i, i + n)).split('\0')[0];
+  const ok = b[0] === 0xE9 && b[1] > 0 && b[12] === 9 && b[13] === 0               // ESP firmware for the ESP32-S3
+    && b[32] === 0x32 && b[33] === 0x54 && b[34] === 0xCD && b[35] === 0xAB      // app description
+    && str(80, 32) === FW_PROJECT;
+  return ok ? {build: [...b.slice(176, 180)].map(x => x.toString(16).padStart(2, '0')).join(''), version: str(48, 32)} : null;
+}
+// after the restart: did the new firmware start, or did the node fall back to the old one?
+function fwAfter() {
+  let w = null; try { w = JSON.parse(sessionStorage.getItem('pdmx-ota')); } catch (_) {}
+  if (!w || !S.info.build) return;
+  const since = (Date.now() - w.at) / 1000;
+  if (since > 300) { try { sessionStorage.removeItem('pdmx-ota'); } catch (_) {} return; }
+  if (S.info.uptime >= since) return;             // still the firmware from before the upload
+  try { sessionStorage.removeItem('pdmx-ota'); } catch (_) {}
+  const ok = S.info.build === w.want, v = S.info.version;   // anything else: the node went back
+  if (ok && S.info.trial) {                       // still on trial: it may yet fall back, so keep watching
+    try { sessionStorage.setItem('pdmx-ota', JSON.stringify(w)); } catch (_) {}
+    return void say($('fwmsg'), 'fw_trial');
+  }
+  const fn = ok ? () => t('fw_now', v) : () => t('fw_back');
+  put($('fwmsg'), fn); toast(fn, 10000);
+}
+$('fwgo').onclick = async () => {
   const f = $('fw').files[0], p = $('fwprog');
   if (!f) return void say($('fwmsg'), 'fw_pick');
+  if (f.size > FW_MAX) return void say($('fwmsg'), 'err_too_big');
+  const file = await fwCheck(f);
+  if (!file) return void say($('fwmsg'), 'err_bad_image');
   p.hidden = false; p.value = 0; say($('fwmsg'), 'fw_up');
   if (demo) {
     const tm = setInterval(() => { p.value += 5; if (p.value >= 100) { clearInterval(tm); say($('fwmsg'), 'fw_demo'); } }, 80);
     return;
   }
-  const x = new XMLHttpRequest();
-  x.open('POST', '/api/ota'); x.setRequestHeader('X-Update-Password', $('fwpass').value);
+  const x = new XMLHttpRequest(), done = () => { uploading = false; $('fwgo').disabled = false; lastMsg = Date.now(); };
+  x.open('POST', '/api/ota');
+  x.setRequestHeader('Content-Type', 'application/octet-stream');   // browsers name .bin files differently
   x.upload.onprogress = e => { if (e.lengthComputable) p.value = e.loaded / e.total * 100; };
-  x.onload = () => say($('fwmsg'), x.status === 200 ? 'fw_ok' : x.status === 401 ? 'fw_badpass' : x.status === 501 ? 'fw_later' : 'fw_failed');
-  x.onerror = () => say($('fwmsg'), 'fw_lost');
+  x.onload = () => {
+    done();
+    if (x.status === 200) {
+      try { sessionStorage.setItem('pdmx-ota', JSON.stringify({want: file.build, at: Date.now()})); } catch (_) {}
+      return void say($('fwmsg'), 'fw_ok');
+    }
+    let r = {}; try { r = JSON.parse(x.responseText); } catch (_) {}
+    put($('fwmsg'), () => L[lang]['err_' + r.code] ? t('err_' + r.code) : t('err_ota_failed'));
+  };
+  x.onerror = () => { done(); say($('fwmsg'), 'fw_lost'); };
+  uploading = true; $('fwgo').disabled = true;
   x.send(f);
 };
 $('reboot').onclick = () => { if (!demo) fetch('/api/reboot', {method:'POST', headers:JH, body:'{}'}).catch(() => {}); else say($('fwmsg'), 'reboot_demo'); };

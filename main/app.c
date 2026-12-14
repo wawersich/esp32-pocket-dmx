@@ -9,6 +9,7 @@
 #include "esp_check.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
@@ -38,6 +39,9 @@ static pdmx_dmx_cfg_t s_cfg;
 static bool s_state_dirty;
 static bool s_selftest_failed;
 static bool s_selftest_running;            /* sequences hold still, so the data check means something */
+static volatile bool s_on_trial;           /* firmware from an update, not yet confirmed (rollback) */
+static volatile bool s_phone_seen;         /* a phone got the page's state since start */
+static char s_build[9];                    /* start of the firmware's SHA-256: changes with every build */
 static int64_t s_start_us[PDMX_SPOTS];     /* start of each spot's sequence (esp_timer time) */
 static uint8_t s_sent[PDMX_UNIVERSE];      /* last universe handed to the DMX sender */
 static float s_fps;
@@ -140,6 +144,8 @@ static char *info_json_locked(void)
     pdmx_net_get_status(&ns);
     pdmx_info_t in = {
         .version = esp_app_get_description()->version,
+        .build = s_build,
+        .trial = s_on_trial,
         .ip = ns.ip,
         .has_rssi = ns.has_rssi,
         .rssi = ns.rssi,
@@ -195,6 +201,22 @@ static char *scenes_json_from(pdmx_scenes_t *c)
     return js;
 }
 
+/* ---------- trial of a new firmware (app task) ---------- */
+
+/* A firmware from an update runs on trial: a restart before it is confirmed brings the old one back.
+ * Confirmed after 30 s running once a phone got the page's state, or after 60 s with WLAN and web
+ * server running (a firmware that crashes soon after start must not be confirmed by a quick phone). */
+static void confirm_firmware(const char *why)
+{
+    esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+    if (err == ESP_OK) {
+        s_on_trial = false;                    /* only the app task writes it */
+        ESP_LOGI(TAG, "new firmware confirmed (%s)", why);
+    } else {
+        ESP_LOGE(TAG, "confirming the new firmware failed: %s, trying again", esp_err_to_name(err));
+    }
+}
+
 /* ---------- web callbacks (web server task) ---------- */
 
 static void on_ws_open(int fd)
@@ -207,6 +229,7 @@ static void on_ws_open(int fd)
     pdmx_web_send(fd, state);
     pdmx_web_send(fd, scenes_json_from(copy));
     pdmx_web_send(fd, info);
+    s_phone_seen = true;                       /* the page works: counts for confirming an update */
 }
 
 static void on_ws_message(int fd, const char *data, size_t len)
@@ -416,6 +439,10 @@ static void app_task(void *arg)
         if (now >= next_fps) {
             next_fps = now + FPS_EVERY_MS * 1000LL;
             float fps = pdmx_dmx_fps();
+            uint32_t gap = pdmx_dmx_max_gap_us();
+            if (gap > (uint32_t)s_cfg.interval_ms * 1000 + 100000) {   /* e.g. while an update is written */
+                ESP_LOGW(TAG, "DMX: longest gap between two frames %lu ms", (unsigned long)(gap / 1000));
+            }
             float t;
             bool has_t = s_tsens && temperature_sensor_get_celsius(s_tsens, &t) == ESP_OK;
             xSemaphoreTake(s_mx, portMAX_DELAY);
@@ -456,6 +483,17 @@ static void app_task(void *arg)
             pdmx_web_broadcast(info);
             update_led();
         }
+        static int64_t next_confirm = 30 * 1000000LL;   /* a failed confirmation is tried again in 10 s */
+        if (s_on_trial && now >= next_confirm) {
+            next_confirm = now + 10 * 1000000LL;
+            pdmx_net_status_t ns;
+            pdmx_net_get_status(&ns);
+            if (s_phone_seen) {
+                confirm_firmware("a phone connected");
+            } else if (now >= 60 * 1000000LL && ns.state != PDMX_NET_CONNECTING) {   /* a WLAN is up */
+                confirm_firmware("60 s running");
+            }
+        }
     }
 
 }
@@ -466,6 +504,13 @@ esp_err_t app_start(void)
 {
     s_mx = xSemaphoreCreateMutex();
     ESP_RETURN_ON_FALSE(s_mx, ESP_ERR_NO_MEM, TAG, "mutex");
+
+    esp_app_get_elf_sha256(s_build, sizeof(s_build));
+    esp_ota_img_states_t st;
+    s_on_trial = esp_ota_get_state_partition(esp_ota_get_running_partition(), &st) == ESP_OK &&
+                 st == ESP_OTA_IMG_PENDING_VERIFY;
+    ESP_LOGI(TAG, "firmware %s, build %s%s", esp_app_get_description()->version, s_build,
+             s_on_trial ? ", on trial after an update" : "");
 
     /* Nothing below may stop the node: without storage it runs on defaults, without WLAN it still sends DMX. */
     esp_err_t err = pdmx_store_init();
@@ -512,5 +557,11 @@ esp_err_t app_start(void)
     update_led();
 
     ESP_RETURN_ON_FALSE(xTaskCreate(app_task, "app", 4096, NULL, 4, NULL) == pdPASS, ESP_ERR_NO_MEM, TAG, "task");
+#ifdef PDMX_TEST_CRASH
+    /* test build only (idf.py -B build-crash -DPDMX_TEST_CRASH=1 build): checks the rollback */
+    vTaskDelay(pdMS_TO_TICKS(3000));
+    ESP_LOGE(TAG, "test build: crashing on purpose");
+    abort();
+#endif
     return ESP_OK;
 }

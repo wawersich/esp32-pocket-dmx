@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "cJSON.h"
 
@@ -1086,6 +1087,12 @@ char *pdmx_json_info(const pdmx_info_t *in)
     cJSON_AddStringToObject(root, "type", "info");
     cJSON *o = cJSON_AddObjectToObject(root, "info");
     cJSON_AddStringToObject(o, "version", in->version ? in->version : "");
+    if (in->build) {
+        cJSON_AddStringToObject(o, "build", in->build);
+    }
+    if (in->trial) {
+        cJSON_AddTrueToObject(o, "trial");
+    }
     cJSON_AddStringToObject(o, "ip", in->ip ? in->ip : "");
     if (in->has_rssi) {
         cJSON_AddNumberToObject(o, "rssi", in->rssi);
@@ -1126,4 +1133,58 @@ char *pdmx_json_error(const char *code, const char *msg)
     cJSON_AddStringToObject(root, "code", code);
     cJSON_AddStringToObject(root, "msg", msg);
     return print_and_free(root);
+}
+
+/* ---------- requests and firmware updates ---------- */
+
+bool pdmx_host_name_ok(const char *host, const char *name)
+{
+    static const char *const suffix[] = {"local", "lan", "home", "home.arpa", "localdomain", "internal",
+                                         "fritz.box", "speedport.ip"};   /* never public endings like .box */
+    char h[80];
+    if (!host || strlen(host) >= sizeof(h)) {
+        return false;
+    }
+    strcpy(h, host);
+    char *colon = strchr(h, ':');
+    if (colon) {
+        *colon = '\0';                        /* drop the port */
+    }
+    size_t n = strlen(h);
+    if (n && h[n - 1] == '.') {
+        h[--n] = '\0';                        /* "pocket-dmx.local." is the same name */
+    }
+    size_t k = strlen(name);
+    if (strncasecmp(h, name, k) != 0) {
+        return false;
+    }
+    if (h[k] == '\0') {
+        return true;
+    }
+    if (h[k] != '.') {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(suffix) / sizeof(suffix[0]); i++) {
+        if (strcasecmp(h + k + 1, suffix[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+pdmx_img_t pdmx_image_check(const uint8_t *b, size_t len, const char *project)
+{
+    if (len < PDMX_IMG_HEAD_LEN) {
+        return PDMX_IMG_MORE;
+    }
+    uint16_t chip = (uint16_t)(b[12] | b[13] << 8);
+    uint32_t magic = (uint32_t)b[32] | (uint32_t)b[33] << 8 | (uint32_t)b[34] << 16 | (uint32_t)b[35] << 24;
+    if (b[0] != 0xE9 || b[1] == 0 || chip != 0x0009 /* ESP32-S3 */ || magic != 0xABCD5432) {
+        return PDMX_IMG_BAD;
+    }
+    const char *name = (const char *)b + 80;   /* esp_app_desc_t.project_name, 32 bytes */
+    if (!memchr(name, '\0', 32) || strcmp(name, project) != 0) {
+        return PDMX_IMG_BAD;
+    }
+    return PDMX_IMG_OK;
 }
