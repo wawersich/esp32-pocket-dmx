@@ -90,6 +90,7 @@ void pdmx_dmx_cfg_init(pdmx_dmx_cfg_t *cfg)
     cfg->frame = PDMX_FRAME_SHORT;
     cfg->interval_ms = PDMX_INTERVAL_DEFAULT_MS;
     memset(cfg->white, 255, sizeof(cfg->white));
+    memset(cfg->white_level, 255, sizeof(cfg->white_level));
 }
 
 static uint8_t scale(uint8_t v, uint8_t d)
@@ -97,7 +98,25 @@ static uint8_t scale(uint8_t v, uint8_t d)
     return (uint8_t)(((unsigned)v * d + 127) / 255);   /* same as Math.round(v * d / 255) */
 }
 
-void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint8_t out[PDMX_FIXTURE_CHANNELS])
+void pdmx_white_correct(const uint8_t white[3], uint8_t rgb[3])
+{
+    if (!white) {
+        return;
+    }
+    unsigned mx = white[0] > white[1] ? white[0] : white[1];
+    mx = mx > white[2] ? mx : white[2];
+    if (mx == 0) {
+        return;                                 /* no usable calibration */
+    }
+    unsigned m = rgb[0] < rgb[1] ? rgb[0] : rgb[1];
+    m = m < rgb[2] ? m : rgb[2];
+    for (int i = 0; i < 3; i++) {
+        rgb[i] = (uint8_t)(rgb[i] - m + (m * white[i] + mx / 2) / mx);   /* white[i] <= mx: stays <= 255 */
+    }
+}
+
+void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS],
+                           const uint8_t (*white)[3], uint8_t out[PDMX_FIXTURE_CHANNELS])
 {
     if (l->blackout) {
         memset(out, 0, PDMX_FIXTURE_CHANNELS);
@@ -111,6 +130,7 @@ void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOT
         } else {
             memcpy(c, pdmx_spot_colour(l, i), 4);
         }
+        pdmx_white_correct(white ? white[i] : NULL, c);   /* red, green, blue; the white LEDs stay */
         for (int j = 0; j < 4; j++) {
             out[1 + i * 4 + j] = scale(c[j], l->dims[i]);
         }
@@ -119,13 +139,30 @@ void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOT
 }
 
 void pdmx_render_universe(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint16_t addr,
-                          uint8_t universe[PDMX_UNIVERSE])
+                          const uint8_t (*white)[3], uint8_t universe[PDMX_UNIVERSE])
 {
     memset(universe, 0, PDMX_UNIVERSE);
     if (addr < PDMX_ADDR_MIN || addr > PDMX_ADDR_MAX) {
         return;
     }
-    pdmx_compute_channels(l, pos_us, &universe[addr - 1]);
+    pdmx_compute_channels(l, pos_us, white, &universe[addr - 1]);
+}
+
+void pdmx_render_compare(int spot, const uint8_t rgb[3], uint16_t addr, uint8_t universe[PDMX_UNIVERSE])
+{
+    memset(universe, 0, PDMX_UNIVERSE);
+    if (addr < PDMX_ADDR_MIN || addr > PDMX_ADDR_MAX) {
+        return;
+    }
+    uint8_t *ch = &universe[addr - 1];
+    ch[0] = 255;
+    for (int i = 0; i < PDMX_SPOTS; i++) {
+        if (i == spot) {
+            memcpy(&ch[1 + i * 4], rgb, 3);     /* the mix, not corrected */
+        } else {
+            ch[1 + i * 4 + 3] = 255;            /* white LEDs */
+        }
+    }
 }
 
 uint16_t pdmx_frame_slots(const pdmx_dmx_cfg_t *cfg)
@@ -166,6 +203,17 @@ void pdmx_dmx_cfg_normalize(pdmx_dmx_cfg_t *cfg)
     }
     if (cfg->interval_ms > PDMX_INTERVAL_MAX_MS) {
         cfg->interval_ms = PDMX_INTERVAL_MAX_MS;
+    }
+    /* the white balance is kept at full scale: a mix stored dark would lose its ratio to rounding */
+    for (int s = 0; s < PDMX_SPOTS; s++) {
+        uint8_t *w = cfg->white[s];
+        unsigned mx = w[0] > w[1] ? w[0] : w[1];
+        mx = mx > w[2] ? mx : w[2];
+        if (mx > 0 && mx < 255) {
+            for (int i = 0; i < 3; i++) {
+                w[i] = (uint8_t)((w[i] * 255u + mx / 2) / mx);
+            }
+        }
     }
 }
 
@@ -335,7 +383,7 @@ static const char *parse_set(const cJSON *root, pdmx_msg_t *m)
         }
         m->set.has_dim = any = true;
     }
-    return any ? NULL : "Nachricht ohne Inhalt.";
+    return any ? NULL : "Message without content.";
 }
 
 static const char *parse_scene(const cJSON *root, pdmx_msg_t *m)
@@ -456,7 +504,20 @@ static const char *parse_config(const cJSON *root, pdmx_msg_t *m)
         }
         m->config.has_white = any = true;
     }
-    return any ? NULL : "Nachricht ohne Inhalt.";
+    m->config.spot = PDMX_SPOT_ALL;
+    if ((it = cJSON_GetObjectItemCaseSensitive(root, "spot")) != NULL) {
+        if (!get_num(it, 0, PDMX_SPOTS - 1, &v) || v != it->valuedouble) {
+            return "Invalid spot.";
+        }
+        m->config.spot = (int)v;
+    }
+    if ((it = cJSON_GetObjectItemCaseSensitive(root, "white_level")) != NULL) {
+        if (!get_byte(it, &m->config.white_level)) {
+            return "Invalid white calibration.";
+        }
+        m->config.has_white_level = any = true;
+    }
+    return any ? NULL : "Message without content.";
 }
 
 const char *pdmx_msg_parse(const char *json, size_t len, pdmx_msg_t *out)
@@ -480,6 +541,28 @@ const char *pdmx_msg_parse(const char *json, size_t len, pdmx_msg_t *out)
     } else if (strcmp(type->valuestring, "config") == 0) {
         out->type = PDMX_MSG_CONFIG;
         err = parse_config(root, out);
+    } else if (strcmp(type->valuestring, "cal") == 0) {
+        /* {"type":"cal","show":[r,g,b]} shows the white balance comparison, "show":null ends it */
+        out->type = PDMX_MSG_CAL;
+        const cJSON *show = cJSON_GetObjectItemCaseSensitive(root, "show");
+        const cJSON *spot = cJSON_GetObjectItemCaseSensitive(root, "spot");
+        double sv = 0;
+        err = NULL;
+        if (spot && (!get_num(spot, 0, PDMX_SPOTS - 1, &sv) || sv != spot->valuedouble)) {
+            err = "Invalid spot.";
+        } else if (cJSON_IsNull(show)) {
+            out->cal.show = false;
+        } else if (cJSON_IsArray(show) && cJSON_GetArraySize(show) == 3) {
+            out->cal.show = true;
+            for (int i = 0; i < 3 && !err; i++) {
+                if (!get_byte(cJSON_GetArrayItem(show, i), &out->cal.rgb[i])) {
+                    err = "Invalid comparison colour.";
+                }
+            }
+        } else {
+            err = "Invalid comparison colour.";
+        }
+        out->cal.spot = (int)sv;
     } else {
         err = "Unknown message type.";
     }
@@ -556,13 +639,27 @@ bool pdmx_dmx_cfg_apply(pdmx_dmx_cfg_t *cfg, const pdmx_msg_t *m)
     if (m->config.has_interval) {
         cfg->interval_ms = m->config.interval_ms;
     }
-    if (m->config.has_white) {
-        memcpy(cfg->white, m->config.white, sizeof(cfg->white));
+    for (int s = 0; s < PDMX_SPOTS; s++) {
+        if (m->config.spot != PDMX_SPOT_ALL && m->config.spot != s) {
+            continue;
+        }
+        if (m->config.has_white) {
+            memcpy(cfg->white[s], m->config.white, 3);
+            if (!m->config.has_white_level) {   /* an older page sends the mix at its brightness */
+                const uint8_t *w = m->config.white;
+                unsigned mx = w[0] > w[1] ? w[0] : w[1];
+                cfg->white_level[s] = (uint8_t)(mx > w[2] ? mx : w[2]);
+            }
+        }
+        if (m->config.has_white_level) {
+            cfg->white_level[s] = m->config.white_level;
+        }
     }
     pdmx_dmx_cfg_normalize(cfg);
     /* field by field: the struct has padding bytes */
     return before.addr != cfg->addr || before.frame != cfg->frame || before.interval_ms != cfg->interval_ms
-           || memcmp(before.white, cfg->white, sizeof(before.white)) != 0;
+           || memcmp(before.white, cfg->white, sizeof(before.white)) != 0
+           || memcmp(before.white_level, cfg->white_level, sizeof(before.white_level)) != 0;
 }
 
 /* Count code points of valid UTF-8 without control characters; false if invalid. */
@@ -1112,7 +1209,11 @@ char *pdmx_json_info(const pdmx_info_t *in)
     }
     cJSON_AddStringToObject(o, "frame", in->cfg.frame == PDMX_FRAME_FULL ? "full" : "short");
     cJSON_AddNumberToObject(o, "interval", in->cfg.interval_ms);
-    cJSON_AddItemToObject(o, "white", byte_array(in->cfg.white, 3));
+    cJSON *wl = cJSON_AddArrayToObject(o, "white");
+    for (int s = 0; wl && s < PDMX_SPOTS; s++) {
+        cJSON_AddItemToArray(wl, byte_array(in->cfg.white[s], 3));
+    }
+    cJSON_AddItemToObject(o, "white_level", byte_array(in->cfg.white_level, PDMX_SPOTS));
     if (in->pos_ms) {
         cJSON_AddItemToObject(o, "pos", u32_array(in->pos_ms, PDMX_SPOTS));
     }

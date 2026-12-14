@@ -79,10 +79,26 @@ void pdmx_store_load_dmx_cfg(pdmx_dmx_cfg_t *cfg)
     if (nvs_get_u16(h, "frame_interval", &v16) == ESP_OK) {
         cfg->interval_ms = v16;
     }
-    uint8_t white[3];
-    size_t n = sizeof(white);
-    if (nvs_get_blob(h, "white_rgb", white, &n) == ESP_OK && n == sizeof(white)) {
+    uint8_t white[PDMX_SPOTS][3], level[PDMX_SPOTS];
+    size_t n = sizeof(white), nl = sizeof(level);
+    if (nvs_get_blob(h, "white_rgb4", white, &n) == ESP_OK && n == sizeof(white)) {
         memcpy(cfg->white, white, sizeof(white));
+        /* the levels are written second: if that failed, the mixes still count (full level) */
+        if (nvs_get_blob(h, "white_lvl4", level, &nl) == ESP_OK && nl == sizeof(level)) {
+            memcpy(cfg->white_level, level, sizeof(level));
+        }
+    } else {
+        /* before 2026-12-14: one mix for all spots, stored at the compared brightness (its level) */
+        uint8_t old[3];
+        size_t no = sizeof(old);
+        if (nvs_get_blob(h, "white_rgb", old, &no) == ESP_OK && no == sizeof(old)) {
+            unsigned mx = old[0] > old[1] ? old[0] : old[1];
+            mx = mx > old[2] ? mx : old[2];
+            for (int s = 0; s < PDMX_SPOTS; s++) {
+                memcpy(cfg->white[s], old, 3);
+                cfg->white_level[s] = (uint8_t)mx;
+            }
+        }
     }
     nvs_close(h);
     pdmx_dmx_cfg_normalize(cfg);
@@ -102,7 +118,10 @@ esp_err_t pdmx_store_save_dmx_cfg(const pdmx_dmx_cfg_t *cfg)
             err = set_u16(h, "frame_interval", cfg->interval_ms);
         }
         if (err == ESP_OK) {
-            err = nvs_set_blob(h, "white_rgb", cfg->white, sizeof(cfg->white));
+            err = nvs_set_blob(h, "white_rgb4", cfg->white, sizeof(cfg->white));
+        }
+        if (err == ESP_OK) {
+            err = nvs_set_blob(h, "white_lvl4", cfg->white_level, sizeof(cfg->white_level));
         }
         err = commit_close(h, err);
     }

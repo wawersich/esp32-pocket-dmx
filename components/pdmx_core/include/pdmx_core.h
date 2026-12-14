@@ -86,9 +86,12 @@ typedef struct {
     uint16_t addr;                    /* 1..495 */
     pdmx_frame_mode_t frame;
     uint16_t interval_ms;             /* break-to-break time */
-    /* Lamp calibration, used by the page only: the mix of red, green and blue that looks like
-     * the white LEDs at full level. 255,255,255 = white LEDs as bright as all colours together. */
-    uint8_t white[3];
+    /* White balance per spot: the mix of red, green and blue that has the tint of that spot's white
+     * LEDs, scaled so its largest value is 255 (255,255,255 = no correction). The white part of every
+     * colour is corrected with it (pdmx_white_correct). white_level is the brightness the mix was
+     * compared at; it is only kept for adjusting later and has no effect on the light. */
+    uint8_t white[PDMX_SPOTS][3];
+    uint8_t white_level[PDMX_SPOTS];
 } pdmx_dmx_cfg_t;
 
 /* ---------- light state and DMX values ---------- */
@@ -96,13 +99,23 @@ typedef struct {
 void pdmx_light_init(pdmx_light_t *l);
 void pdmx_dmx_cfg_init(pdmx_dmx_cfg_t *cfg);
 
+/* White balance of one colour (owner, 2026-12-14): only its white part m = min(r,g,b) is corrected,
+ * out = (c - m) + m * white / max(white). Pure colours stay as they are, white is fully corrected,
+ * pale colours in between. white 0,0,0 or NULL: no correction. The white LED channel is untouched. */
+void pdmx_white_correct(const uint8_t white[3], uint8_t rgb[3]);
+
 /* The 18 lamp channel values. pos_us: position of each spot's sequence (time since its start);
- * NULL shows the selected colours, as while stopped. */
-void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint8_t out[PDMX_FIXTURE_CHANNELS]);
+ * NULL shows the selected colours, as while stopped. white: white balance per spot (NULL = none). */
+void pdmx_compute_channels(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS],
+                           const uint8_t (*white)[3], uint8_t out[PDMX_FIXTURE_CHANNELS]);
 
 /* Output pipeline: light state with its sequences -> 512-slot universe. */
 void pdmx_render_universe(const pdmx_light_t *l, const int64_t pos_us[PDMX_SPOTS], uint16_t addr,
-                          uint8_t universe[PDMX_UNIVERSE]);
+                          const uint8_t (*white)[3], uint8_t universe[PDMX_UNIVERSE]);
+
+/* Comparison for the white balance dialog, instead of the light: master full, `spot` shows the mix
+ * `rgb` uncorrected, the other three spots their white LEDs only, no strobe. */
+void pdmx_render_compare(int spot, const uint8_t rgb[3], uint16_t addr, uint8_t universe[PDMX_UNIVERSE]);
 
 /* Number of data slots per frame (without the start code). */
 uint16_t pdmx_frame_slots(const pdmx_dmx_cfg_t *cfg);
@@ -118,7 +131,7 @@ void pdmx_dmx_cfg_normalize(pdmx_dmx_cfg_t *cfg);
 
 /* ---------- client messages ---------- */
 
-typedef enum { PDMX_MSG_SET, PDMX_MSG_SCENE, PDMX_MSG_CONFIG } pdmx_msg_type_t;
+typedef enum { PDMX_MSG_SET, PDMX_MSG_SCENE, PDMX_MSG_CONFIG, PDMX_MSG_CAL } pdmx_msg_type_t;
 typedef enum { PDMX_SCENE_SAVE, PDMX_SCENE_LOAD, PDMX_SCENE_DELETE, PDMX_SCENE_MOVE, PDMX_SCENE_RENAME } pdmx_scene_op_t;
 
 typedef struct {
@@ -144,17 +157,24 @@ typedef struct {
         int to;
     } scene;
     struct {
-        bool has_addr, has_frame, has_interval, has_white;
+        bool has_addr, has_frame, has_interval, has_white, has_white_level;
+        int spot;                     /* white balance of this spot, PDMX_SPOT_ALL = all */
         uint8_t white[3];
+        uint8_t white_level;
         uint16_t addr;
         pdmx_frame_mode_t frame;
         uint16_t interval_ms;
     } config;
+    struct {
+        bool show;                    /* false: comparison off */
+        int spot;                     /* the spot showing the mix */
+        uint8_t rgb[3];
+    } cal;
 } pdmx_msg_t;
 
 /*
- * Parse one client message. Returns NULL on success, otherwise a German error
- * text for the user (static string, do not free).
+ * Parse one client message. Returns NULL on success, otherwise an English error
+ * text (static string, do not free); the page shows its own text for the code "invalid".
  */
 const char *pdmx_msg_parse(const char *json, size_t len, pdmx_msg_t *out);
 

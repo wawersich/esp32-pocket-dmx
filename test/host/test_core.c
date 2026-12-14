@@ -36,7 +36,7 @@ static void test_channels_layout(void)
 {
     pdmx_light_t l = sample_light();
     uint8_t ch[18];
-    pdmx_compute_channels(&l, NULL, ch);
+    pdmx_compute_channels(&l, NULL, NULL, ch);
     const uint8_t expect[18] = {230, 255, 96, 0, 0, 255, 0, 60, 40, 0, 71, 200, 0, 255, 140, 40, 120, 7};
     TEST_ASSERT_EQUAL_UINT8_ARRAY(expect, ch, 18);
 }
@@ -46,11 +46,11 @@ static void test_channels_blackout_keeps_state(void)
     pdmx_light_t l = sample_light();
     l.blackout = true;
     uint8_t ch[18], zero[18] = {0};
-    pdmx_compute_channels(&l, NULL, ch);
+    pdmx_compute_channels(&l, NULL, NULL, ch);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(zero, ch, 18);
     TEST_ASSERT_EQUAL_UINT8(230, l.master);
     l.blackout = false;
-    pdmx_compute_channels(&l, NULL, ch);
+    pdmx_compute_channels(&l, NULL, NULL, ch);
     TEST_ASSERT_EQUAL_UINT8(230, ch[0]);
 }
 
@@ -64,7 +64,7 @@ static void test_dim_rounding_matches_page(void)
         for (int d = 0; d < 256; d++) {
             l.spot[0].c[0][0] = (uint8_t)v;
             l.dims[0] = (uint8_t)d;
-            pdmx_compute_channels(&l, NULL, ch);
+            pdmx_compute_channels(&l, NULL, NULL, ch);
             int expect = (int)floor((double)v * d / 255.0 + 0.5);
             if (ch[1] != expect) {
                 TEST_FAIL_MESSAGE("rounding differs from the page");
@@ -78,22 +78,22 @@ static void test_universe_addresses(void)
     pdmx_light_t l = sample_light();
     uint8_t u[512];
 
-    pdmx_render_universe(&l, NULL, 1, u);
+    pdmx_render_universe(&l, NULL, 1, NULL, u);
     TEST_ASSERT_EQUAL_UINT8(230, u[0]);
     TEST_ASSERT_EQUAL_UINT8(7, u[17]);
     TEST_ASSERT_EQUAL_UINT8(0, u[18]);
 
-    pdmx_render_universe(&l, NULL, 100, u);
+    pdmx_render_universe(&l, NULL, 100, NULL, u);
     TEST_ASSERT_EQUAL_UINT8(0, u[98]);
     TEST_ASSERT_EQUAL_UINT8(230, u[99]);
     TEST_ASSERT_EQUAL_UINT8(7, u[116]);
     TEST_ASSERT_EQUAL_UINT8(0, u[117]);
 
-    pdmx_render_universe(&l, NULL, 495, u);
+    pdmx_render_universe(&l, NULL, 495, NULL, u);
     TEST_ASSERT_EQUAL_UINT8(230, u[494]);
     TEST_ASSERT_EQUAL_UINT8(7, u[511]);
 
-    pdmx_render_universe(&l, NULL, 496, u);          /* out of range: nothing, no overflow */
+    pdmx_render_universe(&l, NULL, 496, NULL, u);          /* out of range: nothing, no overflow */
     for (int i = 0; i < 512; i++) {
         TEST_ASSERT_EQUAL_UINT8(0, u[i]);
     }
@@ -207,13 +207,14 @@ static void test_parse_scene_and_config(void)
     TEST_ASSERT_NULL(parse("{\"type\":\"config\",\"frame\":\"full\"}", &m));
     TEST_ASSERT_FALSE(pdmx_dmx_cfg_apply(&c, &m));            /* unchanged */
 
-    /* white calibration: default 255,255,255, stored as given */
-    TEST_ASSERT_EQUAL_UINT8(255, c.white[1]);
+    /* white calibration: default 255,255,255; without "spot" for all spots, at full scale */
+    TEST_ASSERT_EQUAL_UINT8(255, c.white[1][1]);
     TEST_ASSERT_NULL(parse("{\"type\":\"config\",\"white\":[150,172.4,300]}", &m));
     TEST_ASSERT_TRUE(m.config.has_white && !m.config.has_addr);
     TEST_ASSERT_TRUE(pdmx_dmx_cfg_apply(&c, &m));
     const uint8_t want[3] = {150, 172, 255};
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, c.white, 3);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, c.white[0], 3);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, c.white[3], 3);
     TEST_ASSERT_FALSE(pdmx_dmx_cfg_apply(&c, &m));            /* the same values again: unchanged */
     TEST_ASSERT_EQUAL_UINT16(495, c.addr);                    /* other settings untouched */
     TEST_ASSERT_NOT_NULL(parse("{\"type\":\"config\",\"white\":[1,2]}", &m));
@@ -594,20 +595,20 @@ static void test_seq_output(void)
     l.master = 255;
     int64_t pos[4] = {1500000, 0, 0, 0};
     uint8_t ch[18];
-    pdmx_compute_channels(&l, pos, ch);
+    pdmx_compute_channels(&l, pos, NULL, ch);
     TEST_ASSERT_EQUAL_UINT8(200, ch[1]);                       /* running: second colour */
-    pdmx_compute_channels(&l, NULL, ch);
+    pdmx_compute_channels(&l, NULL, NULL, ch);
     TEST_ASSERT_EQUAL_UINT8(0, ch[1]);                         /* no clock: the selected colour */
     l.play = false;
-    pdmx_compute_channels(&l, pos, ch);
+    pdmx_compute_channels(&l, pos, NULL, ch);
     TEST_ASSERT_EQUAL_UINT8(0, ch[1]);                         /* stopped: the selected colour */
     l.cur[0] = 1;
-    pdmx_compute_channels(&l, pos, ch);
+    pdmx_compute_channels(&l, pos, NULL, ch);
     TEST_ASSERT_EQUAL_UINT8(200, ch[1]);
     l.play = true;
     l.dims[0] = 128;
     l.master = 77;                                             /* overall level changes while running */
-    pdmx_compute_channels(&l, pos, ch);
+    pdmx_compute_channels(&l, pos, NULL, ch);
     TEST_ASSERT_EQUAL_UINT8(77, ch[0]);
     TEST_ASSERT_EQUAL_UINT8(100, ch[1]);                       /* running colour, spot brightness applied */
     TEST_ASSERT_EQUAL_UINT8(60, ch[7]);                        /* spot 2 (one colour) unchanged */
@@ -901,7 +902,7 @@ static void test_json_state(void)
 {
     pdmx_light_t l = sample_light();
     uint8_t ch[18];
-    pdmx_compute_channels(&l, NULL, ch);
+    pdmx_compute_channels(&l, NULL, NULL, ch);
     char *js = pdmx_json_state(&l, ch, NULL);
     cJSON *root = cJSON_Parse(js);
     TEST_ASSERT_NOT_NULL(root);
@@ -929,7 +930,8 @@ static void test_json_info_and_error(void)
     pdmx_info_t in = {.version = "0.1.0", .ip = "192.168.4.1", .has_rssi = false, .has_temp = true,
                       .temp = 43.46f, .uptime_s = 3720, .fps = 99.96f, .ssid = "Heim\"netz", .mode = "apsta"};
     pdmx_dmx_cfg_init(&in.cfg);
-    in.cfg.white[1] = 172;
+    in.cfg.white[3][1] = 172;
+    in.cfg.white_level[3] = 99;
     char *js = pdmx_json_info(&in);
     cJSON *root = cJSON_Parse(js);
     TEST_ASSERT_NOT_NULL(root);
@@ -941,8 +943,12 @@ static void test_json_info_and_error(void)
     TEST_ASSERT_EQUAL_STRING("apsta", cJSON_GetObjectItem(o, "mode")->valuestring);
     TEST_ASSERT_EQUAL_STRING("short", cJSON_GetObjectItem(o, "frame")->valuestring);
     TEST_ASSERT_EQUAL_INT(10, cJSON_GetObjectItem(o, "interval")->valueint);
-    TEST_ASSERT_EQUAL_INT(3, cJSON_GetArraySize(cJSON_GetObjectItem(o, "white")));
-    TEST_ASSERT_EQUAL_INT(172, cJSON_GetArrayItem(cJSON_GetObjectItem(o, "white"), 1)->valueint);
+    cJSON *wh = cJSON_GetObjectItem(o, "white");         /* one mix per spot */
+    TEST_ASSERT_EQUAL_INT(4, cJSON_GetArraySize(wh));
+    TEST_ASSERT_EQUAL_INT(3, cJSON_GetArraySize(cJSON_GetArrayItem(wh, 3)));
+    TEST_ASSERT_EQUAL_INT(172, cJSON_GetArrayItem(cJSON_GetArrayItem(wh, 3), 1)->valueint);
+    TEST_ASSERT_EQUAL_INT(255, cJSON_GetArrayItem(cJSON_GetArrayItem(wh, 0), 1)->valueint);
+    TEST_ASSERT_EQUAL_INT(99, cJSON_GetArrayItem(cJSON_GetObjectItem(o, "white_level"), 3)->valueint);
     TEST_ASSERT_EQUAL_INT(1, cJSON_GetObjectItem(o, "addr")->valueint);
     cJSON_Delete(root);
     free(js);
@@ -957,6 +963,93 @@ static void test_json_info_and_error(void)
     js = pdmx_json_error("scenes_full", "At most 16 scenes.");
     TEST_ASSERT_EQUAL_STRING("{\"type\":\"error\",\"code\":\"scenes_full\",\"msg\":\"At most 16 scenes.\"}", js);
     free(js);
+}
+
+/* the same examples are checked in the page (tools/page_test.py), so both formulas stay equal */
+static void test_white_balance(void)
+{
+    static const uint8_t ex[][6] = {
+        {255, 255, 255, 218, 255, 169}, {255, 0, 0, 255, 0, 0}, {255, 180, 180, 229, 180, 119},
+        {0, 255, 255, 0, 255, 255}, {100, 255, 255, 85, 255, 221}, {10, 20, 30, 9, 20, 27}, {0, 0, 0, 0, 0, 0},
+    };
+    const uint8_t w[3] = {218, 255, 169};
+    for (size_t k = 0; k < sizeof(ex) / sizeof(ex[0]); k++) {
+        uint8_t c[3] = {ex[k][0], ex[k][1], ex[k][2]};
+        pdmx_white_correct(w, c);
+        TEST_ASSERT_EQUAL_UINT8_ARRAY(&ex[k][3], c, 3);
+    }
+    uint8_t c[3] = {200, 100, 50};
+    const uint8_t none[3] = {255, 255, 255}, zero[3] = {0, 0, 0};
+    pdmx_white_correct(none, c);
+    TEST_ASSERT_EQUAL_UINT8(200, c[0]); TEST_ASSERT_EQUAL_UINT8(100, c[1]); TEST_ASSERT_EQUAL_UINT8(50, c[2]);
+    pdmx_white_correct(zero, c);                        /* unusable calibration: no change */
+    pdmx_white_correct(NULL, c);
+    TEST_ASSERT_EQUAL_UINT8(200, c[0]); TEST_ASSERT_EQUAL_UINT8(50, c[2]);
+
+    /* in the output: before the spot brightness, the white LEDs untouched */
+    pdmx_light_t l;
+    pdmx_light_init(&l);
+    const uint8_t white4[4] = {255, 255, 255, 40};
+    pdmx_seq_single(&l.spot[0], white4);
+    l.master = 255;
+    l.dims[0] = 128;
+    uint8_t ch[PDMX_FIXTURE_CHANNELS];
+    const uint8_t ws[PDMX_SPOTS][3] = {{218, 255, 169}, {255, 255, 255}, {255, 255, 255}, {255, 255, 255}};
+    pdmx_compute_channels(&l, NULL, ws, ch);
+    TEST_ASSERT_EQUAL_UINT8((218 * 128 + 127) / 255, ch[1]);
+    TEST_ASSERT_EQUAL_UINT8(128, ch[2]);
+    TEST_ASSERT_EQUAL_UINT8((169 * 128 + 127) / 255, ch[3]);
+    TEST_ASSERT_EQUAL_UINT8((40 * 128 + 127) / 255, ch[4]);
+
+    /* comparison: the chosen spot shows the mix as it is, the others their white LEDs, master full */
+    uint8_t u[PDMX_UNIVERSE];
+    const uint8_t mix[3] = {169, 198, 131};
+    pdmx_render_compare(2, mix, 10, u);
+    const uint8_t want[PDMX_FIXTURE_CHANNELS] = {255, 0, 0, 0, 255, 0, 0, 0, 255, 169, 198, 131, 0, 0, 0, 0, 255, 0};
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(want, &u[9], PDMX_FIXTURE_CHANNELS);
+    TEST_ASSERT_EQUAL_UINT8(0, u[8]);
+
+    /* stored at full scale with its level; an older page sends the mix at its brightness */
+    pdmx_dmx_cfg_t cfg;
+    pdmx_dmx_cfg_init(&cfg);
+    pdmx_msg_t m;
+    TEST_ASSERT_NULL(pdmx_msg_parse("{\"type\":\"config\",\"white\":[169,198,131]}", 39, &m));
+    TEST_ASSERT_TRUE(pdmx_dmx_cfg_apply(&cfg, &m));
+    for (int s = 0; s < PDMX_SPOTS; s++) {              /* without "spot": all spots */
+        TEST_ASSERT_EQUAL_UINT8(218, cfg.white[s][0]); TEST_ASSERT_EQUAL_UINT8(255, cfg.white[s][1]);
+        TEST_ASSERT_EQUAL_UINT8(169, cfg.white[s][2]); TEST_ASSERT_EQUAL_UINT8(198, cfg.white_level[s]);
+    }
+    const char *js = "{\"type\":\"config\",\"spot\":2,\"white\":[9,10,7],\"white_level\":10}";
+    TEST_ASSERT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    TEST_ASSERT_TRUE(pdmx_dmx_cfg_apply(&cfg, &m));
+    TEST_ASSERT_EQUAL_UINT8(230, cfg.white[2][0]); TEST_ASSERT_EQUAL_UINT8(255, cfg.white[2][1]); TEST_ASSERT_EQUAL_UINT8(179, cfg.white[2][2]);
+    TEST_ASSERT_EQUAL_UINT8(10, cfg.white_level[2]);
+    TEST_ASSERT_EQUAL_UINT8(218, cfg.white[1][0]); TEST_ASSERT_EQUAL_UINT8(198, cfg.white_level[3]);   /* others stay */
+    js = "{\"type\":\"config\",\"spot\":4,\"white\":[1,2,3]}";
+    TEST_ASSERT_NOT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    js = "{\"type\":\"config\",\"spot\":1.5,\"white\":[1,2,3]}";
+    TEST_ASSERT_NOT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    js = "{\"type\":\"config\",\"white_level\":\"x\"}";
+    TEST_ASSERT_NOT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+
+    /* comparison message */
+    js = "{\"type\":\"cal\",\"spot\":3,\"show\":[1,2,3]}";
+    TEST_ASSERT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    TEST_ASSERT_EQUAL(PDMX_MSG_CAL, m.type);
+    TEST_ASSERT_TRUE(m.cal.show);
+    TEST_ASSERT_EQUAL(3, m.cal.spot);
+    TEST_ASSERT_EQUAL_UINT8(3, m.cal.rgb[2]);
+    js = "{\"type\":\"cal\",\"spot\":7,\"show\":[1,2,3]}";
+    TEST_ASSERT_NOT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    js = "{\"type\":\"cal\",\"show\":null}";
+    TEST_ASSERT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    TEST_ASSERT_FALSE(m.cal.show);
+    js = "{\"type\":\"cal\"}";
+    TEST_ASSERT_NOT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    js = "{\"type\":\"cal\",\"show\":[1,2]}";
+    TEST_ASSERT_NOT_NULL(pdmx_msg_parse(js, strlen(js), &m));
+    js = "{\"type\":\"config\"}";
+    TEST_ASSERT_EQUAL_STRING("Message without content.", pdmx_msg_parse(js, strlen(js), &m));
 }
 
 static void test_host_name(void)
@@ -1041,6 +1134,7 @@ int main(void)
     RUN_TEST(test_json_state);
     RUN_TEST(test_json_info_and_error);
     RUN_TEST(test_host_name);
+    RUN_TEST(test_white_balance);
     RUN_TEST(test_image_check);
     return UNITY_END();
 }

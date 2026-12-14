@@ -89,7 +89,8 @@ WLAN on or off, failed attempt), so the page can follow "Verbinden".
 ```json
 {"type":"info","info":{"version":"0.1.0-6937e7a","build":"b92a0248","ip":"192.168.178.57","rssi":-58,
  "temp":43.5,"uptime":3720,"fps":100.0,"ssid":"Heimnetz","addr":1,
- "mode":"sta","frame":"short","interval":10,"white":[255,255,255]}}
+ "mode":"sta","frame":"short","interval":10,
+ "white":[[218,255,169],[255,255,255],[255,255,255],[255,255,255]],"white_level":[198,255,255,255]}}
 ```
 
 | Field      | Meaning                                                                 |
@@ -104,7 +105,8 @@ WLAN on or off, failed attempt), so the page can follow "Verbinden".
 | `fps`      | measured DMX frames per second                                          |
 | `ssid`     | configured home network, `""` if none                                   |
 | `addr`     | DMX start address (1-495)                                               |
-| `white`    | lamp calibration `[R,G,B]`, see `config`                                |
+| `white`    | white balance per spot: four mixes `[R,G,B]` at full scale, see `config` |
+| `white_level` | per spot, the brightness the mix was compared at (no effect on the light) |
 | `net_err`  | only while not in the home network: why the last attempt failed – `auth` (wrong password, mostly), `notfound`, `other` |
 | `pos`      | position of each sequence in ms (every 5 s, keeps the preview in step)  |
 | `heap`, `heap_min` | free memory now and the lowest seen since start, in bytes        |
@@ -201,7 +203,8 @@ Numbers are rounded and clamped to 0-255. Wrong types are rejected with an
 Any combination of:
 
 ```json
-{"type":"config","addr":1,"frame":"short","interval":10,"white":[150,172,134]}
+{"type":"config","addr":1,"frame":"short","interval":10}
+{"type":"config","spot":0,"white":[218,255,169],"white_level":198}
 ```
 
 - `addr`: 1-495, rounded and clamped.
@@ -209,12 +212,32 @@ Any combination of:
 - `interval`: ms between frames, clamped to 1000 at most and at least the
   length of one frame plus 1 ms (short frame at address 1: 3 ms; 512 slots:
   24 ms).
-- `white`: lamp calibration, three values 0-255: the mix of red, green and blue
-  that looks like the white LEDs at full level. The node only stores it; the
-  page uses it to move the pale part of a colour to the white LEDs without
-  changing brightness or tint. Default `[255,255,255]`.
+- `white`: white balance, three values 0-255: the mix of red, green and blue
+  that has the tint of the spot's white LEDs. The node scales it so its largest
+  value is 255 and corrects the white part of every colour of that spot with it:
+  `m = min(r,g,b)`, out = `(c - m) + round(m * white / 255)`. Pure colours stay,
+  white is fully corrected, pale colours in between. The white LED channel is
+  not touched. Default `[255,255,255]` (no correction).
+- `white_level`: 0-255, the brightness the mix was compared at. Only stored for
+  adjusting later; no effect on the light. Without it, the largest value of
+  `white` is taken (older pages).
+- `spot`: 0-3, the spot `white` and `white_level` belong to; without it, all spots.
 
 The answer is an `info` message to all clients.
+
+### `cal`
+
+White balance comparison on the lamp, shown instead of the light (the light
+itself and its sequences stay as they are, nothing is stored):
+
+```json
+{"type":"cal","spot":2,"show":[169,198,131]}
+{"type":"cal","show":null}
+```
+
+While shown: master full, `spot` (0-3, default 0) gives the mix `show` without correction, the
+other three spots their white LEDs only, no strobe. It ends with `"show":null`
+or by itself 15 s after the last `cal` message; the page repeats it every 5 s.
 
 ## HTTP
 

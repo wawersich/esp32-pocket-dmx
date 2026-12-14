@@ -71,6 +71,9 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:3px solid #111}
 #master{--t:linear-gradient(90deg,#000,#fff)}
 #strobe{--t:repeating-linear-gradient(90deg,#333 0 6px,#555 6px 12px)}
+/* the middle of the white tab's sliders is their brightest point: neutral white (red, green and blue
+   all full), and for the mix red, green, blue and the white LEDs all full */
+#ct,#wmix{background:linear-gradient(#8a8c94,#8a8c94) center/2px 42px no-repeat}   /* longer than the knob (28 px) */
 
 .sw{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:8px}
 .sw button{height:44px;padding:0;border-radius:10px;border:2px solid #0000;background:var(--c)}
@@ -132,6 +135,8 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-n
 #mon div{background:#101115;border-radius:8px;padding:6px 4px 4px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
 #mon small{display:block;color:var(--mute);font-size:13px}
 #mon em{display:block;height:4px;margin-top:4px;border-radius:2px;background:var(--c,#888);transform-origin:left;transform:scaleX(var(--v,0))}
+.calspots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 4px}
+.calspots button{padding:0 4px}
 .tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:4px 0 12px}
 .tabs button{padding:0 2px;font-size:14px;border-radius:10px}
 @media (max-width:380px){.tabs button{padding:0;font-size:13px;letter-spacing:-.2px}}
@@ -141,8 +146,6 @@ dt{color:var(--mute)}dd{margin:0;text-align:right;font-variant-numeric:tabular-n
 #area{width:100%;height:150px;border-radius:12px;background:linear-gradient(#fff0,#fff),linear-gradient(90deg,red,#ff0,lime,cyan,blue,#f0f,red)}
 .mk{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 2px #000a,0 2px 6px #000;background:var(--c,#fff);pointer-events:none}
 .axis{display:flex;justify-content:space-between;margin-top:4px}
-.auto{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px;margin-top:6px}
-.auto input{width:22px;height:22px;accent-color:var(--ink)}
 #readout{margin:4px 0 0;font-variant-numeric:tabular-nums}
 progress{width:100%;height:10px;accent-color:var(--acc)}
 select{font:inherit;font-size:16px;color:var(--ink);background:#101115;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;width:100%}
@@ -187,12 +190,12 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
     <div class="row"><label for="sat" data-i18n="sat">Sättigung</label><input type="range" id="sat" min="0" max="100"><output id="satv"></output></div>
   </div>
   <div class="pane" data-p="weiss">
-    <div class="row"><label for="ct" data-i18n="ct">Weißton</label><input type="range" id="ct" min="0" max="100" style="--t:linear-gradient(90deg,#ffa64d,#fff6e8,#d6e4ff)"><output id="ctv"></output></div>
+    <div class="row"><label for="ct" data-i18n="ct">Weißton</label><input type="range" id="ct" min="0" max="100" style="--t:linear-gradient(90deg,#0000 calc(50% - 1px),#55575f calc(50% - 1px) calc(50% + 1px),#0000 calc(50% + 1px)),linear-gradient(90deg,#ffa64d,#fff6e8,#8fb4ff)"><output id="ctv"></output></div>
     <div class="note axis"><span data-i18n="ct_warm">warm wie Kerzenlicht</span><span data-i18n="ct_cold">kalt wie Tageslicht</span></div>
+    <div class="row" style="margin-top:6px"><label for="wmix" style="display:flex;justify-content:space-between;gap:4px"><span>Mix</span><span>RGB</span></label><input type="range" id="wmix" aria-label="Mix RGB – W" min="0" max="100" style="--t:linear-gradient(90deg,#0000 calc(50% - 1px),#55575f calc(50% - 1px) calc(50% + 1px),#0000 calc(50% + 1px)),linear-gradient(90deg,#ffd9a8,#fffaf0 50%,#fff4e0)"><output id="wmixv" style="text-align:left;color:var(--ink)">W</output></div>
   </div>
   <div class="pane" data-p="felder"><div class="sw" id="sw"></div></div>
   <div class="pane" data-p="regler"><div id="chans"></div></div>
-  <label class="auto" id="autow"><input type="checkbox" id="auto" checked> <span data-i18n="auto">Weiß-LEDs für blasse Farben nutzen</span></label>
   <div class="row" id="vrow"><label for="vsl" data-i18n="v">Farbe</label><input type="range" id="vsl" min="0" max="255"><output id="vslv"></output></div>
   <div class="row" id="wrow"><label for="wsl" data-i18n="white">Weiß</label><input type="range" id="wsl" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff4e0)"><output id="wslv"></output></div>
   <p class="note" id="readout"></p>
@@ -243,14 +246,15 @@ body.bo header,body.bo #bar,body.bo #all,body.bo #play,body.bo main section,body
   <p class="note" id="stmsg"></p>
 
   <h3 data-i18n="cal">Weiß-LEDs abgleichen</h3>
-  <p class="note" data-i18n="cal_note">Die weißen LEDs sind meist dunkler als Rot, Grün und Blau zusammen und haben einen eigenen Farbton. Stell hier die Mischung ein, die so aussieht wie die voll aufgedrehten weißen LEDs. Dann bleibt eine Farbe gleich hell, wenn „Weiß-LEDs für blasse Farben nutzen“ an ist.</p>
+  <p class="note" data-i18n="cal_note">Die weißen LEDs haben einen eigenen Farbton, bei jedem Spot etwas anders. Wähle einen Spot und stell die Mischung aus Rot, Grün und Blau ein, die genauso aussieht wie seine weißen LEDs. „Helligkeit“ gleicht nur die Helligkeit für den Vergleich an und wirkt nicht auf die Farben. Mit der Mischung stimmt der Node Weiß und blasse Farben dieses Spots ab; reine Farben bleiben, wie sie sind.</p>
+  <div class="calspots" id="calspots"><button data-s="0" aria-pressed="true">Spot 1</button><button data-s="1" aria-pressed="false">Spot 2</button><button data-s="2" aria-pressed="false">Spot 3</button><button data-s="3" aria-pressed="false">Spot 4</button></div>
   <div class="row"><label for="calR" data-i18n="red">Rot</label><input type="range" id="calR" data-c="0" min="0" max="255" style="--t:linear-gradient(90deg,#000,#ff2a2a)"><output id="calRv"></output></div>
   <div class="row"><label for="calG" data-i18n="green">Grün</label><input type="range" id="calG" data-c="1" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2aff5a)"><output id="calGv"></output></div>
   <div class="row"><label for="calB" data-i18n="blue">Blau</label><input type="range" id="calB" data-c="2" min="0" max="255" style="--t:linear-gradient(90deg,#000,#2a6bff)"><output id="calBv"></output></div>
   <div class="row"><label for="calH" data-i18n="dim">Helligkeit</label><input type="range" id="calH" min="0" max="255" style="--t:linear-gradient(90deg,#000,#fff)"><output id="calHv"></output></div>
-  <div class="acts"><button id="calshow" aria-pressed="false" data-i18n="cal_show">Vergleich an der Lampe zeigen</button><button id="calsave" data-i18n="save">Speichern</button></div>
+  <div class="acts"><button id="calshow" aria-pressed="false" data-i18n="cal_show">Vergleich an der Lampe zeigen</button><button id="calreset" data-i18n="cal_reset">Zurücksetzen</button><button id="calsave" data-i18n="save">Speichern</button></div>
   <p class="note" id="calmsg" hidden></p>
-  <p class="note" id="calnote" data-i18n="cal_on" hidden>Spot 1 und 2 zeigen jetzt die weißen LEDs, Spot 3 und 4 die Mischung. Regler bewegen, bis beide Seiten gleich aussehen. Danach den Vergleich wieder ausschalten.</p>
+  <p class="note" id="calnote" data-i18n="cal_on" hidden>Der gewählte Spot zeigt jetzt die Mischung, die anderen drei ihre weißen LEDs. Regler bewegen, bis beide gleich aussehen. Dein Licht kommt zurück, sobald der Vergleich endet.</p>
 
   <h3 data-i18n="fw">Firmware-Update</h3>
   <input type="file" id="fw" accept=".bin" style="font-size:16px;margin-bottom:8px;width:100%">
@@ -276,7 +280,7 @@ const S = {
   seq: [], show: [0,0,0,0],  // show: which colour of each sequence is selected (edited, and shown while stopped)
   play: true, start: [0,0,0,0],   // start: when each spot's sequence started (performance.now ms)
   scenes: [],
-  info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:100, ssid:'Heimnetz', addr:1, mode:'sta', frame:'short', interval:10, white:[255,255,255]}
+  info: {version:'0.1.0-demo', ip:'192.168.178.57', rssi:-58, temp:43.5, uptime:3720, fps:100, ssid:'Heimnetz', addr:1, mode:'sta', frame:'short', interval:10, white:[[255,255,255],[255,255,255],[255,255,255],[255,255,255]], white_level:[255,255,255,255]}
 };
 let sel = 0;            // selected spot index, or 'all'
 let ws = null, live = false, demo = false;
@@ -298,7 +302,7 @@ de: {
   wheel: 'Farbkreis', area: 'Farbfläche', area_top: 'kräftig oben', area_bottom: 'blass unten',
   hue: 'Farbton', sat: 'Sättigung', ct: 'Weißton', ct_warm: 'warm wie Kerzenlicht', ct_cold: 'kalt wie Tageslicht',
   ct_w: 'warm', ct_n: 'neutral', ct_c: 'kalt',
-  auto: 'Weiß-LEDs für blasse Farben nutzen', v: 'Farbe', red: 'Rot', green: 'Grün', blue: 'Blau', white: 'Weiß',
+  v: 'Farbe', red: 'Rot', green: 'Grün', blue: 'Blau', white: 'Weiß',
   readout: 'Gesendet: Rot {0} · Grün {1} · Blau {2} · Weiß {3}',
   sw: ['Rot', 'Orange', 'Bernstein', 'Gelb', 'Limette', 'Grün', 'Cyan', 'Blau', 'Lila', 'Magenta',
        'Pfirsich', 'Mint', 'Hellblau', 'Lavendel', 'Rosa', 'Kerzenlicht', 'Warmweiß', 'Neutralweiß', 'Kaltweiß', 'Volles Weiß'],
@@ -338,9 +342,9 @@ de: {
   st_ok: 'DMX-Signal in Ordnung', st_bad: 'DMX-Signal fehlerhaft',
   st_values: '{0}: BREAK {1} µs, MAB {2} µs, Abstand {3} ms, {4} von {5} Paketen fehlerfrei. Gemessen am Chip, ohne Kabel und Lampe.',
   cal: 'Weiß-LEDs abgleichen',
-  cal_note: 'Die weißen LEDs sind meist dunkler als Rot, Grün und Blau zusammen und haben einen eigenen Farbton. Stell hier die Mischung ein, die so aussieht wie die voll aufgedrehten weißen LEDs. Dann bleibt eine Farbe gleich hell, wenn „Weiß-LEDs für blasse Farben nutzen“ an ist.',
-  cal_show: 'Vergleich an der Lampe zeigen', cal_saved: 'Gespeichert.',
-  cal_on: 'Spot 1 und 2 zeigen jetzt die weißen LEDs, Spot 3 und 4 die Mischung. Regler bewegen, bis beide Seiten gleich aussehen. Danach den Vergleich wieder ausschalten.',
+  cal_note: 'Die weißen LEDs haben einen eigenen Farbton, bei jedem Spot etwas anders. Wähle einen Spot und stell die Mischung aus Rot, Grün und Blau ein, die genauso aussieht wie seine weißen LEDs. „Helligkeit“ gleicht nur die Helligkeit für den Vergleich an und wirkt nicht auf die Farben. Mit der Mischung stimmt der Node Weiß und blasse Farben dieses Spots ab; reine Farben bleiben, wie sie sind.',
+  cal_show: 'Vergleich an der Lampe zeigen', cal_saved: 'Gespeichert.', cal_reset: 'Zurücksetzen',
+  cal_on: 'Der gewählte Spot zeigt jetzt die Mischung, die anderen drei ihre weißen LEDs. Regler bewegen, bis beide gleich aussehen. Dein Licht kommt zurück, sobald der Vergleich endet.',
   fw: 'Firmware-Update', fw_go: 'Hochladen', fw_pick: 'Bitte eine Firmware-Datei (.bin) wählen.',
   fw_up: 'Lade hoch …', fw_demo: 'Demo: Update geprüft. Der Node würde jetzt neu starten.', fw_ok: 'Update erfolgreich. Der Node startet neu …',
   fw_lost: 'Verbindung abgebrochen. Die bisherige Firmware läuft weiter.', reboot_demo: 'Demo: Der Node würde jetzt neu starten.',
@@ -363,7 +367,7 @@ en: {
   wheel: 'Colour wheel', area: 'Colour field', area_top: 'vivid at the top', area_bottom: 'pale at the bottom',
   hue: 'Hue', sat: 'Saturation', ct: 'White tone', ct_warm: 'warm like candlelight', ct_cold: 'cool like daylight',
   ct_w: 'warm', ct_n: 'neutral', ct_c: 'cool',
-  auto: 'Use white LEDs for pale colours', v: 'Colour', red: 'Red', green: 'Green', blue: 'Blue', white: 'White',
+  v: 'Colour', red: 'Red', green: 'Green', blue: 'Blue', white: 'White',
   readout: 'Sent: red {0} · green {1} · blue {2} · white {3}',
   sw: ['Red', 'Orange', 'Amber', 'Yellow', 'Lime', 'Green', 'Cyan', 'Blue', 'Purple', 'Magenta',
        'Peach', 'Mint', 'Light blue', 'Lavender', 'Pink', 'Candlelight', 'Warm white', 'Neutral white', 'Cool white', 'Full white'],
@@ -403,9 +407,9 @@ en: {
   st_ok: 'DMX signal OK', st_bad: 'DMX signal faulty',
   st_values: '{0}: BREAK {1} µs, MAB {2} µs, interval {3} ms, {4} of {5} frames correct. Measured at the chip, without cable and fixture.',
   cal: 'Calibrate white LEDs',
-  cal_note: 'The white LEDs are usually darker than red, green and blue together and have their own tint. Set the mix here that looks like the white LEDs at full power. Then a colour keeps its brightness when “Use white LEDs for pale colours” is on.',
-  cal_show: 'Show comparison on the fixture', cal_saved: 'Saved.',
-  cal_on: 'Spots 1 and 2 now show the white LEDs, spots 3 and 4 the mix. Move the sliders until both sides look the same. Then turn the comparison off again.',
+  cal_note: 'The white LEDs have their own tint, a little different on each spot. Choose a spot and set the mix of red, green and blue that looks exactly like its white LEDs. “Brightness” only matches the brightness for comparing and has no effect on the colours. With the mix the node tunes white and pale colours of this spot; pure colours stay as they are.',
+  cal_show: 'Show comparison on the fixture', cal_saved: 'Saved.', cal_reset: 'Reset',
+  cal_on: 'The chosen spot now shows the mix, the other three their white LEDs. Move the sliders until both look the same. Your light comes back as soon as the comparison ends.',
   fw: 'Firmware update', fw_go: 'Upload', fw_pick: 'Please choose a firmware file (.bin).',
   fw_up: 'Uploading …', fw_demo: 'Demo: update checked. The node would restart now.', fw_ok: 'Update successful. The node is restarting …',
   fw_lost: 'Connection lost. The previous firmware keeps running.', reboot_demo: 'Demo: the node would restart now.',
@@ -584,7 +588,7 @@ function renderEditor() {
   CH.forEach(([k], j) => { setRange($('c' + k), c[j]); $('v' + k).textContent = c[j]; });
   const d = S.dims[sel === 'all' ? 0 : sel];
   setRange($('dim'), d); $('dimv').textContent = pct(d);
-  if (!picking) syncHS(c);
+  if (!picking) { syncHS(c); syncMix(c); }
   renderPickers(c);
   renderSeq();
 }
@@ -622,8 +626,9 @@ function renderScenes() {
 }
 // the 18 DMX values the node currently sends
 function dmxFrame() {
+  if (S.calShow) return [255, ...[0, 1, 2, 3].flatMap(i => i === S.calShow.spot ? [...S.calShow.rgb, 0] : [0, 0, 0, 255]), 0];
   const k = S.blackout ? 0 : 1;
-  return [S.blackout ? 0 : S.master, ...S.spots.flatMap((s, i) => s.map(v => Math.round(v * k * S.dims[i] / 255))), S.blackout ? 0 : S.strobe];
+  return [S.blackout ? 0 : S.master, ...S.spots.flatMap((s, i) => whiteFix(s, i).map(v => Math.round(v * k * S.dims[i] / 255))), S.blackout ? 0 : S.strobe];
 }
 function renderMon() {
   const a = S.info.addr, f = live && S.dmx ? S.dmx : dmxFrame(), cols = ['#ccc', ...Array(4).fill(CH.map(c => c[2])).flat(), '#ccc'];
@@ -667,37 +672,40 @@ function holdAnchor() {
 function renderAll() { renderBar(); renderTop(); renderEditor(); renderScenes(); renderMon(); renderInfo(); holdAnchor(); }
 
 // ---------- colour pickers ----------
-// pickers work in hue (0..360) and saturation (0..1); with automatic white the colour is at full value
-// (brightness is the spot slider), with manual white uiV (0..1) sets the strength of red/green/blue
-let uiH = 20, uiS = 1, uiV = 1, uiT = .5, picking = false, tab = 'kreis';
-try { tab = localStorage.getItem('pdmx-tab') || tab; $('auto').checked = localStorage.getItem('pdmx-auto') !== '0'; } catch (_) {}
+// pickers work in hue (0..360) and saturation (0..1); uiV (0..1) sets the strength of red/green/blue,
+// the white LEDs have their own slider (owner, 2026-12-14: no automatic use of the white LEDs)
+let uiH = 20, uiS = 1, uiV = 1, uiT = .5, uiX = .5, picking = false, tab = 'kreis';
+try { tab = localStorage.getItem('pdmx-tab') || tab; } catch (_) {}
 const hsv2rgb = (h, s) => [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); });
-// lamp calibration: one step of white looks like this much red, green and blue (see settings)
-const whiteK = () => (S.info.white || [255,255,255]).map(v => v / 255);
-function syncHS(rgbw) {                         // derive hue/saturation (and colour strength) from the spot's RGBW
+// White balance as the node does it (pdmx_white_correct): only the white part m = min(r,g,b) of a
+// colour is corrected with the spot's calibration; pure colours stay, white is fully corrected.
+function whiteFix([r, g, b, w], i) {
+  const cal = (S.info.white || [])[i], mx = Array.isArray(cal) ? Math.max(...cal) : 0, m = Math.min(r, g, b);
+  return mx ? [...[r, g, b].map((v, j) => v - m + Math.round(m * cal[j] / mx)), w] : [r, g, b, w];
+}
+function syncHS(rgbw) {                         // derive hue/saturation and colour strength from the spot's RGBW
   // the pickers already describe this colour: keep their exact values instead of re-deriving rounded ones
   if (uiColor(rgbw[3]).every((v, i) => v === rgbw[i])) return;
-  const [r, g, b, w] = rgbw, auto = $('auto').checked;
-  const ww = auto ? w : 0, k = whiteK();          // manual white is not part of the hue
-  const raw = [r + ww * k[0], g + ww * k[1], b + ww * k[2]], top = Math.max(255, ...raw);
-  const c = raw.map(v => v * 255 / top), mx = Math.max(...c), mn = Math.min(...c);   // brighter than full: same hue, scaled down
-  if (!auto) uiV = mx / 255;
+  const c = rgbw.slice(0, 3), mx = Math.max(...c), mn = Math.min(...c);   // the white LEDs are not part of the hue
+  uiV = mx / 255;
   if (!mx) return;
   uiS = (mx - mn) / mx;
   if (mx === mn) return;                         // grey: keep the last hue
   const d = mx - mn, [R, G, B] = c;
   uiH = (mx === R ? ((G - B) / d + 6) % 6 : mx === G ? (B - R) / d + 2 : (R - G) / d + 4) * 60;
 }
-// Move the pale part of a colour to the white LEDs: as much white as the colour can take, and
-// red, green and blue reduced by exactly what that white adds (calibrated), so nothing gets darker.
-const toRGBW = (rgb, w = curColor()[3]) => {
-  if (!$('auto').checked) return [...rgb, w];      // white comes from its own slider
-  const k = whiteK(), ww = k.some(x => x > 0) ? Math.round(Math.min(255, ...rgb.map((v, i) => k[i] > 0 ? v / k[i] : Infinity))) : 0;
-  return [...rgb.map((v, i) => Math.max(0, Math.round(v - ww * k[i]))), ww];
-};
-// white tone: warm (white + amber) .. neutral (white only) .. cold (white + blue); to be calibrated on the real lamp
-const CT = [[255, 90, 0, 255], [0, 0, 0, 255], [0, 50, 170, 255]];
+const toRGBW = (rgb, w = curColor()[3]) => [...rgb, w];   // white comes from its own slider
+// White tab (owner, 2026-12-14): "Weißton" sets warm .. neutral .. cold from red, green and blue only
+// (neutral is RGB white, which the white balance tunes to the white LEDs); "Mix" blends it with the
+// white LEDs: left RGB only, middle both full (the brightest the lamp can do), right white LEDs only.
+const CT = [[255, 150, 50], [255, 255, 255], [180, 210, 255]];   // to be judged on the real lamp
 const ctMix = t => { const [a, b, k] = t < .5 ? [CT[0], CT[1], t * 2] : [CT[1], CT[2], t * 2 - 1]; return a.map((v, i) => Math.round(v + (b[i] - v) * k)); };
+const whiteTone = () => { const kr = Math.min(1, 2 - 2 * uiX), kw = Math.min(1, 2 * uiX);
+  return [...ctMix(uiT).map(v => Math.round(v * kr)), Math.round(255 * kw)]; };
+function syncMix([r, g, b, w]) {                 // the mix position of a colour made on this tab
+  const m = Math.max(r, g, b);
+  if (w === 255) uiX = 1 - m / 510; else if (m === 255) uiX = w / 510;
+}
 function renderPickers(c) {
   const col = `hsl(${uiH} 100% ${100 - uiS * 50}%)`, rad = uiH * Math.PI / 180;
   const wm = $('wheel').firstChild, am = $('area').firstChild;
@@ -708,19 +716,19 @@ function renderPickers(c) {
   setRange($('sat'), Math.round(uiS * 100)); $('satv').textContent = Math.round(uiS * 100) + '%';
   $('sat').style.setProperty('--t', `linear-gradient(90deg,#fff,hsl(${uiH} 100% 50%))`);
   setRange($('ct'), Math.round(uiT * 100)); $('ctv').textContent = t(uiT < .4 ? 'ct_w' : uiT > .6 ? 'ct_c' : 'ct_n');
-  $('readout').textContent = t('readout', ...c);
+  setRange($('wmix'), Math.round(uiX * 100));   // the row reads: Mix  RGB  [slider]  W
+  $('readout').textContent = t('readout', ...whiteFix(c, sel === 'all' ? 0 : sel));   // what the lamp gets
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === tab));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.dataset.p === tab));
   const hsTab = ['kreis', 'flaeche', 'leisten'].includes(tab);
-  $('autow').hidden = !hsTab;
-  $('wrow').hidden = $('vrow').hidden = !hsTab || $('auto').checked;
+  $('wrow').hidden = $('vrow').hidden = !hsTab;   // the white tab has its own mix slider
   setRange($('vsl'), Math.round(uiV * 255)); $('vslv').textContent = pct(uiV * 255);
   $('vsl').style.setProperty('--t', `linear-gradient(90deg,#000,${col})`);
   setRange($('wsl'), c[3]); $('wslv').textContent = pct(c[3]);
 }
-const uiColor = w => toRGBW(hsv2rgb(uiH, uiS).map(v => Math.round(v * ($('auto').checked ? 1 : uiV))), w);
+const uiColor = w => toRGBW(hsv2rgb(uiH, uiS).map(v => Math.round(v * uiV)), w);
 const pickHS = (key, w) => setColor(uiColor(w), key);
-const pickColour = key => { if (!$('auto').checked && !uiV) uiV = 1; pickHS(key); }; // choosing a colour makes it visible
+const pickColour = key => { if (!uiV) uiV = 1; pickHS(key); };   // choosing a colour makes it visible
 function dragPick(el, fn) {                      // pointer drag on wheel / area, without scrolling the page
   const at = e => { const r = el.getBoundingClientRect(); fn(e.clientX - r.left, e.clientY - r.top, r.width, r.height); pickColour('pick'); };
   el.addEventListener('pointerdown', e => { e.preventDefault(); picking = true; el.setPointerCapture(e.pointerId); at(e); });
@@ -737,12 +745,8 @@ dragPick($('area'), (x, y, w, h) => {
 $('hue').oninput = e => { picking = true; uiH = +e.target.value; pickColour('pick'); picking = false; };
 $('sat').oninput = e => { picking = true; uiS = e.target.value / 100; pickColour('pick'); picking = false; };
 $('vsl').oninput = e => { picking = true; uiV = e.target.value / 255; pickHS('pick'); picking = false; };
-$('ct').oninput = e => { uiT = e.target.value / 100; setColor(ctMix(uiT), 'pick'); };
-$('auto').onchange = () => {                     // switching to manual white starts with white off
-  try { localStorage.setItem('pdmx-auto', $('auto').checked ? '1' : '0'); } catch (_) {}
-  uiV = 1;
-  pickHS(undefined, 0);
-};
+$('ct').oninput = e => { uiT = e.target.value / 100; picking = true; setColor(whiteTone(), 'pick'); picking = false; };
+$('wmix').oninput = e => { uiX = e.target.value / 100; picking = true; setColor(whiteTone(), 'pick'); picking = false; };
 $('wsl').oninput = e => { const c = curColor().slice(); c[3] = +e.target.value; picking = true; setColor(c, 'pick'); picking = false; };
 $('tabs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -838,7 +842,6 @@ function apply(m) {          // server -> client
     }
   }
   if (m.type === 'error') { toast(() => errText(m)); setUndo(null); }   // the last action may not have happened
-  if (m.type === 'state' && m.spots) calRestore();   // a comparison that never got its end
   renderAll();
 }
 // What the firmware does with a `scene` message. The live page runs it too, to show the result at once.
@@ -882,11 +885,17 @@ function simulate(m) {       // what the firmware does with a client message
     if ('dim' in m) (m.spot === 'all' ? [0,1,2,3] : [m.spot]).forEach(i => S.dims[i] = m.dim);
   } else if (m.type === 'scene') {
     simScene(m);
+  } else if (m.type === 'cal') {
+    S.calShow = m.show ? {spot: m.spot, rgb: m.show} : null;
   } else if (m.type === 'config') {
     if ('addr' in m) S.info.addr = m.addr;
     if ('frame' in m) S.info.frame = m.frame;
     if ('interval' in m) S.info.interval = m.interval;
-    if ('white' in m) S.info.white = m.white.slice();
+    [0, 1, 2, 3].forEach(i => {                   // white balance per spot, kept at full scale like the node does
+      if (m.spot !== undefined && m.spot !== i) return;
+      if ('white' in m) { const mx = Math.max(...m.white); S.info.white[i] = mx ? m.white.map(v => Math.round(v * 255 / mx)) : m.white.slice(); }
+      if ('white_level' in m) S.info.white_level[i] = m.white_level;
+    });
     const lo = S.info.frame === 'full' ? 24 : 3;   // one frame plus 1 ms
     S.info.interval = Math.min(1000, Math.max(lo, S.info.interval));
   }
@@ -920,12 +929,13 @@ function startDemo() {
 // An open page keeps running its old script after the node got new firmware. So remember the page
 // as the node served it, and reload when the node serves a different one after a reconnect.
 let pageSrc = null;
-function checkPage() {
+function checkPage(tries = 5) {                  // right after a restart the node may not answer yet: retry
+  const again = () => { if (tries > 1) setTimeout(() => checkPage(tries - 1), 3000); };
   fetch('/', {cache: 'no-store'}).then(r => r.ok ? r.text() : null).then(t => {
-    if (!t) return;
+    if (!t) return again();
     if (pageSrc !== null && t !== pageSrc) location.reload();
     pageSrc = t;
-  }).catch(() => {});
+  }).catch(again);
 }
 function connect() {
   if (location.protocol !== 'http:') return startDemo();   // file:// or a preview host: no node behind it
@@ -1223,76 +1233,87 @@ $('addr').onchange = e => { const a = Math.max(1, Math.min(495, Math.round(+e.ta
 $('frame').onchange = e => send({type:'config', frame: e.target.value});
 $('rate').onchange = e => send({type:'config', interval: +e.target.value});
 
-// White calibration: sliders for red, green and blue, one for the brightness of all three, and a
-// comparison on the lamp (white LEDs next to the mix). Nothing is stored until "Speichern".
-// calKeep is the light to put back after the comparison. It also lives in sessionStorage, so the
-// light comes back even if the page reloads or the connection drops while the comparison is on.
-let calKeep = null, calOn = false;
-let calDraft = null, calRatio = [1, 1, 1];        // values being adjusted; their mix at full brightness
-try { calKeep = JSON.parse(sessionStorage.getItem('pdmx-cal')); } catch (_) {}
-const calNow = () => calDraft || S.info.white || [255,255,255];
+// White balance per spot (owner, 2026-12-14): the node corrects the white part of every colour with
+// the mix that has the tint of that spot's white LEDs. The dialog sets that mix; "Helligkeit" only
+// matches the brightness for comparing (stored for adjusting later, no effect on the light). Changes
+// are kept per spot until "Speichern". The comparison on the lamp is done by the node: the chosen spot
+// shows the mix, the others their white LEDs, without touching the light, as long as the page repeats
+// the message (it ends by itself 15 s after the last one: closed page, lost connection).
+let calOn = false, calT = null, calSpot = 0;
+const calDraft = [null, null, null, null];        // values being adjusted, per spot
+const calRatio = [[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1]];   // their mix at full brightness
 const online = () => demo || (live && ws.readyState === 1);
-function calStore() { try { calKeep ? sessionStorage.setItem('pdmx-cal', JSON.stringify(calKeep)) : sessionStorage.removeItem('pdmx-cal'); } catch (_) {} }
+function calSaved(i) {                            // the stored mix at its stored brightness
+  const w = Array.isArray((S.info.white || [])[i]) ? S.info.white[i] : [255, 255, 255], lv = (S.info.white_level || [])[i];
+  return lv === undefined ? w.slice() : w.map(v => Math.round(v * lv / 255));
+}
+const calNow = (i = calSpot) => calDraft[i] || calSaved(i);
 function renderCal() {
   const w = calNow(), h = Math.max(...w);
+  document.querySelectorAll('#calspots button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.s === calSpot));
   ['R', 'G', 'B'].forEach((c, i) => { setRange($('cal' + c), w[i]); $('cal' + c + 'v').textContent = w[i]; });
   setRange($('calH'), h); $('calHv').textContent = pct(h);
   $('calshow').setAttribute('aria-pressed', calOn); $('calnote').hidden = !calOn;
-  $('calsave').disabled = !calDraft; $('calsave').setAttribute('aria-pressed', !!calDraft);
+  const ok = calDraft.some(d => d && Math.max(...d) > 0);   // a spot turned fully dark is not saved
+  $('calsave').disabled = !ok; $('calsave').setAttribute('aria-pressed', ok);
 }
-// set a spot here and on the node (the node's echo is ignored for a moment, so the page must know)
-function putSpot(i, rgbw, dim, key) { S.spots[i] = rgbw.slice(); S.dims[i] = dim; send({type:'set', spot: i, rgbw, dim}, key); }
-function calLight(first) {                        // spots 1+2: white LEDs only, spots 3+4: the mix
-  if (first) [0, 1].forEach(i => putSpot(i, [0,0,0,255], 255));
-  [2, 3].forEach(i => putSpot(i, [...calNow(), 0], 255, 'cal' + i));
-  renderBar(); renderEditor();
+function calSend(key) {
+  if (!key && timers.cal) timers.cal.msg = null;   // a held slider message must not come after this one
+  send({type:'cal', spot: calSpot, show: calOn ? calNow() : null}, key);
 }
-function calRestore() {                           // give the light back; waits for the node if it is away
-  if (!calKeep || calOn || !online()) return;
-  const k = calKeep; calKeep = null; calStore();
-  k.spots.forEach((rgbw, i) => putSpot(i, rgbw, k.dims[i]));
-  S.master = k.master; S.blackout = k.blackout;
-  send({type:'set', master: k.master, blackout: k.blackout});
-  if (k.play !== undefined && k.play !== S.play) { if (k.play) seqRestart(); S.play = k.play; send({type:'set', play: k.play}); }
-  renderAll();
+function calShow(on) {
+  calOn = on; clearInterval(calT);
+  if (on) calT = setInterval(() => calSend(), 5000);   // keeps the comparison alive on the node
+  calSend(); renderCal();
 }
 function calStop() {                              // end the comparison and drop values that were not saved
-  calDraft = null; calOn = false; $('calmsg').hidden = true;
-  calRestore(); renderCal();
+  calDraft.fill(null); $('calmsg').hidden = true;
+  if (calOn) calShow(false); else renderCal();
 }
 function calChanged(w) {
-  calDraft = w; $('calmsg').hidden = true;
-  if (calOn) calLight();
+  calDraft[calSpot] = w; $('calmsg').hidden = true;
+  if (calOn) calSend('cal');
   renderCal();
 }
+$('calspots').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  calSpot = +b.dataset.s;
+  if (calOn) calSend(); renderCal();
+});
 $('calshow').onclick = () => {
-  if (calOn) { calOn = false; calRestore(); return renderCal(); }   // only the light goes back, the values stay
-  if (!online()) return toast('no_conn');
-  if (!calKeep) { calKeep = {master: S.master, blackout: S.blackout, play: S.play, spots: S.spots.map(x => x.slice()), dims: S.dims.slice()}; calStore(); }
-  if (S.play) { S.play = false; send({type:'set', play: false}); }
-  calOn = true;
-  S.master = 255; S.blackout = false;
-  send({type:'set', master: 255, blackout: false});
-  calLight(true); renderTop(); renderCal();
+  if (!calOn && !online()) return toast('no_conn');
+  calShow(!calOn);
 };
 // the mix at full brightness; kept while it still matches the values, so that turning the
 // brightness down to almost nothing and up again gives the same mix back
 function calSyncRatio() {
-  const w = calNow(), h = Math.max(...w);
-  if (h && !w.every((v, i) => v === Math.round(calRatio[i] * h))) calRatio = w.map(v => v / h);
+  const i = calSpot, w = calNow(), h = Math.max(...w);
+  if (!calDraft[i] && (S.info.white || [])[i]) {    // nothing changed yet: the stored full-scale mix is exact
+    const s = S.info.white[i], m = Math.max(...s); if (m) calRatio[i] = s.map(v => v / m);
+  } else if (h && !w.every((v, j) => v === Math.round(calRatio[i][j] * h))) calRatio[i] = w.map(v => v / h);
 }
 ['calR', 'calG', 'calB'].forEach(id => $(id).oninput = e => {
   const w = calNow().slice(); w[+e.target.dataset.c] = +e.target.value;
-  const h = Math.max(...w); if (h) calRatio = w.map(v => v / h);
+  const h = Math.max(...w); if (h) calRatio[calSpot] = w.map(v => v / h);
   calChanged(w);
 });
 $('calH').onpointerdown = $('calH').onkeydown = calSyncRatio;
-$('calH').oninput = e => calChanged(calRatio.map(x => Math.round(x * e.target.value)));   // all three together, same mix
+$('calH').oninput = e => { calSyncRatio(); calChanged(calRatio[calSpot].map(x => Math.round(x * e.target.value))); };   // same mix
+$('calreset').onclick = () => {                   // no correction for this spot; takes effect with "Speichern"
+  calRatio[calSpot] = [1, 1, 1];
+  calChanged([255, 255, 255].map(v => Math.round(v * (Math.max(...calNow()) || 255) / 255)));
+};
 $('calsave').onclick = () => {
-  if (!calDraft) return;
+  if (!calDraft.some(Boolean)) return;
   if (!online()) return toast('no_conn');
-  S.info.white = calDraft; calDraft = null;
-  send({type:'config', white: S.info.white});
+  calDraft.forEach((d, i) => {
+    if (!d) return;
+    const level = Math.max(...d); if (!level) return;
+    const white = calRatio[i].map(x => Math.round(x * 255 / Math.max(...calRatio[i])));   // the exact mix, full scale
+    S.info.white[i] = white; S.info.white_level[i] = level;
+    send({type:'config', spot: i, white, white_level: level});
+  });
+  calDraft.fill(null);
   say($('calmsg'), 'cal_saved'); $('calmsg').hidden = false;
   renderCal(); renderEditor();
 };

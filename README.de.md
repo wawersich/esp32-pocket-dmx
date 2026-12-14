@@ -17,7 +17,7 @@ Smartphone-Browser steuern. Gebaut mit ESP-IDF.
 - Farbsequenzen pro Spot: mehrere Farben mit eigener Zeit pro Farbe und Überblenden
 - Gesamthelligkeit, Strobe und Blackout
 - Szenen speichern, abrufen, umbenennen und sortieren (Kacheln ziehen); 15 Sekunden rückgängig machbar
-- Weiß-Abgleich, damit eine Farbe gleich hell bleibt, wenn die weißen LEDs bei blassen Farben helfen
+- Weißabgleich pro Spot: Rot, Grün und Blau werden auf den Farbton der weißen LEDs des Spots abgestimmt (Weiß und blasse Farben; reine Farben bleiben)
 - Stellt nach dem Einschalten den letzten Zustand wieder her
 - Wählt sich ins Heimnetz ein; ohne Heimnetz öffnet er ein eigenes WLAN „Pocket-DMX“ (auch für unterwegs)
 - Durchgehende, normgerechte DMX512-Ausgabe (ANSI E1.11)

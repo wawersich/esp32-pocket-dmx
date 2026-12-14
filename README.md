@@ -13,11 +13,11 @@ smartphone browser. Built with ESP-IDF.
 
 - Web page for smartphones, served by the node itself – no app needed; in German or English
   (follows the browser, can be changed in the settings)
-- Each of the 4 spots adjustable in red, green, blue and white with its own brightness, or all spots alike
+- Each of the 4 spots adjustable in red, green, blue and white with its own brightness, or all spots the same
 - Colour sequences per spot: several colours with their own time per colour and fade
 - Master dimmer, strobe and blackout
 - Save, recall, rename and reorder scenes (drag the tiles); undo for 15 seconds
-- White calibration, so a colour keeps its brightness when the white LEDs help with pale colours
+- White balance per spot: red, green and blue are tuned to the tint of the spot's white LEDs (white and pale colours; pure colours stay)
 - Restores the last state after power-up
 - Joins your home WiFi; opens its own WiFi "Pocket-DMX" when there is none (also for use away from home)
 - Continuous, standard-compliant DMX512 output (ANSI E1.11)

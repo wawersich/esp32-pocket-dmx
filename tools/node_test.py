@@ -88,6 +88,31 @@ async def main():
     print("info:", info)
     check("info mode sta", info.get("mode") == "sta", info.get("mode"))
     check("fps about 100", 90 <= info.get("fps", 0) <= 110, info.get("fps"))
+    # the checks below expect uncorrected colours: no white balance while testing
+    await a.send(json.dumps({"type": "config", "white": [255, 255, 255], "white_level": 255}))
+    await recv_until(b, lambda m: m["type"] == "info" and m["info"]["white"][0] == [255, 255, 255])
+    try:
+        await run_checks(a, b, orig, info)
+    finally:
+        # on a fresh connection: the test's own ones may be gone after an error
+        async with websockets.connect(WS, origin=BASE) as r:
+            await initial(r)
+            for i in range(4):
+                await r.send(json.dumps({"type": "config", "spot": i, "white": info["white"][i], "white_level": info["white_level"][i]}))
+            m = await recv_until(r, lambda m: m["type"] == "info" and m["info"]["white"] == info["white"]
+                                 and m["info"]["white_level"] == info["white_level"])
+            check("owner's white balance restored", m is not None, info["white"])
+        for ws in (a, b):
+            try:
+                await ws.close()
+            except Exception:
+                pass
+
+    fails = [n for n, ok in results if not ok]
+    print(f"\n{len(results) - len(fails)}/{len(results)} passed" + (f"; FAILED: {fails}" if fails else ""))
+
+
+async def run_checks(a, b, orig, info):
 
     # set on A -> B sees it, dmx readback correct
     await a.send(json.dumps({"type": "set", "play": False}))    # a running sequence would hide the colour
@@ -194,13 +219,30 @@ async def main():
         got_list = got_list or has_list(m)
     check("rejected message -> error and scene list", got_err and got_list)
 
-    # white calibration: set, read back, restore
-    await a.send(json.dumps({"type": "config", "white": [1, 2, 3]}))
-    m = await recv_until(b, lambda m: m["type"] == "info" and m["info"].get("white") == [1, 2, 3])
-    check("white calibration stored and broadcast", m is not None)
-    await a.send(json.dumps({"type": "config", "white": info["white"]}))
-    m = await recv_until(b, lambda m: m["type"] == "info" and m["info"].get("white") == info["white"])
-    check("white calibration restored", m is not None, info["white"])
+    # white balance per spot: stored at full scale with its level, broadcast
+    await a.send(json.dumps({"type": "config", "spot": 1, "white": [1, 2, 3], "white_level": 9}))
+    m = await recv_until(b, lambda m: m["type"] == "info" and m["info"]["white"][1] == [85, 170, 255])
+    check("white balance of one spot stored and broadcast", m is not None and m["info"]["white_level"][1] == 9
+          and m["info"]["white"][0] == [255, 255, 255], m and m["info"])
+    # it corrects the white part of spot 1's colour, before the spot brightness
+    await a.send(json.dumps({"type": "set", "spot": 0, "rgbw": [255, 255, 255, 7], "dim": 255}))
+    await a.send(json.dumps({"type": "config", "spot": 0, "white": [218, 255, 169], "white_level": 198}))
+    m = await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["dmx"][1:5] == [218, 255, 169, 7])
+    check("white balance corrects the output", m is not None)
+    # comparison on the lamp: spot 3 the mix, the others their white LEDs; the light itself stays
+    await a.send(json.dumps({"type": "cal", "spot": 2, "show": [10, 20, 30]}))
+    m = await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["dmx"][9:13] == [10, 20, 30, 0])
+    check("comparison shown", m is not None and m["dmx"][0] == 255 and m["dmx"][1:5] == [0, 0, 0, 255]
+          and m["spots"][0] == [255, 255, 255, 7], m and m["dmx"])
+    await a.send(json.dumps({"type": "cal", "show": None}))
+    m = await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["dmx"][1:5] == [218, 255, 169, 7])
+    check("comparison ended, light back", m is not None)
+    await a.send(json.dumps({"type": "cal", "spot": 0, "show": [1, 2, 3]}))
+    await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["dmx"][1:4] == [1, 2, 3])
+    m = await recv_until(b, lambda m: m["type"] == "state" and "dmx" in m and m["dmx"][1:5] == [218, 255, 169, 7], timeout=20)
+    check("comparison ends by itself without renewal", m is not None)
+    await a.send(json.dumps({"type": "config", "white": [255, 255, 255], "white_level": 255}))
+    await recv_until(b, lambda m: m["type"] == "info" and m["info"]["white"][0] == [255, 255, 255])
 
     # rename: content and position stay; a taken name is refused
     await a.send(json.dumps({"type": "scene", "op": "rename", "name": "Testszene 2", "new": "Testszene 3"}))
@@ -308,10 +350,6 @@ async def main():
     m = await recv_until(b, lambda m: m["type"] == "state" and "spots" in m and m["spots"] == orig["spots"]
                          and m["master"] == orig["master"] and m["dims"] == orig["dims"])
     check("original light restored", m is not None)
-    await a.close(); await b.close()
-
-    fails = [n for n, ok in results if not ok]
-    print(f"\n{len(results) - len(fails)}/{len(results)} passed" + (f"; FAILED: {fails}" if fails else ""))
 
 
 asyncio.run(main())

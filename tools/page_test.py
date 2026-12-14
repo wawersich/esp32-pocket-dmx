@@ -21,7 +21,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from readme_screenshots import PAGE, Chrome  # noqa: E402
 
-HOOK = ("window.T={L,t,get lang(){return lang},stText,errText,toast,fwCheck,apply,S,get curScene(){return curScene},"
+HOOK = ("window.T={L,t,get lang(){return lang},stText,errText,toast,fwCheck,apply,S,whiteFix,dmxFrame,get calSpot(){return calSpot},get curScene(){return curScene},"
         "get sel(){return sel},get tab(){return tab}};\n")
 START = "applyLang();\nrenderAll();\nconnect();"
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(der|die|das|und|nicht|mit|aus|Szene|Szenen|Farbe|Helligkeit|Gesamt|Speichern|"
@@ -125,6 +125,41 @@ async def main():
                 check(f"file check: {name} -> {want}", bool(got) is want and (not got or got["build"] == bytes(open(fw, "rb").read(180)[176:180]).hex()), got)
         else:
             print("   (no build/esp32-pocket-dmx.bin: file check skipped)")
+
+        # white balance: the same examples as the firmware's test (test_white_balance), spot by spot
+        await c.js("T.S.info.white[1] = [218, 255, 169]")
+        for rgb, want in [([255, 255, 255], [218, 255, 169]), ([255, 0, 0], [255, 0, 0]), ([255, 180, 180], [229, 180, 119]),
+                          ([0, 255, 255], [0, 255, 255]), ([100, 255, 255], [85, 255, 221]), ([10, 20, 30], [9, 20, 27]), ([0, 0, 0], [0, 0, 0])]:
+            got = await c.js(f"T.whiteFix({json.dumps(rgb + [40])}, 1)")
+            check(f"white balance {rgb}", got == want + [40], got)
+        check("white balance only for its spot", await c.js("T.whiteFix([255, 255, 255, 0], 0)") == [255, 255, 255, 0])
+        check("no checkbox for the white LEDs any more", await c.js("!document.getElementById('auto')"))
+        vis = await c.js("(document.querySelector('#tabs button[data-t=kreis]').click(), [!document.getElementById('vrow').hidden, !document.getElementById('wrow').hidden])")
+        check("colour strength and white sliders visible", vis == [True, True], vis)
+        tab = await c.js("""(document.querySelector('#tabs button[data-t=weiss]').click(),
+            [document.getElementById('wrow').hidden, document.getElementById('vrow').hidden])""")
+        check("white tab: own mix slider instead of colour and white sliders", tab == [True, True], tab)
+        for pos, want in [(50, [255, 255, 255, 255]), (0, [255, 255, 255, 0]), (100, [0, 0, 0, 255]), (25, [255, 255, 255, 128]), (75, [128, 128, 128, 255])]:
+            got = await c.js(f"""(document.getElementById('ct').value = 50, document.getElementById('ct').dispatchEvent(new Event('input')),
+                document.getElementById('wmix').value = {pos}, document.getElementById('wmix').dispatchEvent(new Event('input')), T.S.spots[T.sel === 'all' ? 0 : T.sel])""")
+            check(f"white tab: mix {pos} -> {want}", got == want, got)
+        warm = await c.js("""(document.getElementById('ct').value = 0, document.getElementById('ct').dispatchEvent(new Event('input')), T.S.spots[T.sel === 'all' ? 0 : T.sel])""")
+        check("white tab: warm tone only from RGB, scaled by the mix (75: RGB half, W full)", warm == [128, 75, 25, 255], warm)
+        await c.js("document.querySelector('#tabs button[data-t=kreis]').click()")
+        # dialog: spot 3, change red, compare (the node shows it), save only that spot
+        await c.js("""document.getElementById('gear').click();
+            document.querySelector('#calspots button[data-s="2"]').click();
+            const r = document.getElementById('calR'); r.value = 100; r.dispatchEvent(new Event('input'));
+            document.getElementById('calshow').click()""")
+        cmp = await c.js("[T.calSpot, T.dmxFrame()]")
+        check("comparison: spot 3 shows the mix, others white LEDs", cmp[0] == 2 and cmp[1][0] == 255 and cmp[1][4] == 255 and cmp[1][9] == 100
+              and cmp[1][12] == 0 and cmp[1][16] == 255 and cmp[1][17] == 0, cmp)
+        saved = await c.js("""document.getElementById('calsave').click();
+            [T.S.info.white[2], T.S.info.white_level[2], T.S.info.white[0], T.S.info.white_level[0]]""")
+        check("save: spot 3 at full scale with its level, spot 1 unchanged", saved == [[100, 255, 255], 255, [255, 255, 255], 255], saved)
+        off = await c.js("(document.getElementById('calshow').click(), T.dmxFrame()[0] === T.S.master)")
+        check("comparison off: the light is back", off is True, off)
+        await c.js("T.S.info.white = [[255,255,255],[255,255,255],[255,255,255],[255,255,255]]; document.getElementById('setx').click()")
 
         # after an update: the page tells whether the new firmware runs or the node went back
         for name, build, uptime, trial, want, kept in [

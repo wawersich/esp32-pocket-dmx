@@ -41,6 +41,12 @@ static bool s_selftest_failed;
 static bool s_selftest_running;            /* sequences hold still, so the data check means something */
 static volatile bool s_on_trial;           /* firmware from an update, not yet confirmed (rollback) */
 static volatile bool s_phone_seen;         /* a phone got the page's state since start */
+/* white balance comparison shown instead of the light; ends by itself when the page stops repeating it */
+#define CAL_HOLD_US      (15 * 1000000LL)
+static bool s_cal_on;
+static int s_cal_spot;
+static uint8_t s_cal_rgb[3];
+static int64_t s_cal_until;
 static char s_build[9];                    /* start of the firmware's SHA-256: changes with every build */
 static int64_t s_start_us[PDMX_SPOTS];     /* start of each spot's sequence (esp_timer time) */
 static uint8_t s_sent[PDMX_UNIVERSE];      /* last universe handed to the DMX sender */
@@ -65,7 +71,11 @@ static void output_locked(void)
     static uint8_t u[PDMX_UNIVERSE];
     int64_t pos[PDMX_SPOTS];
     positions_locked(esp_timer_get_time(), pos);
-    pdmx_render_universe(&s_light, pos, s_cfg.addr, u);
+    if (s_cal_on) {
+        pdmx_render_compare(s_cal_spot, s_cal_rgb, s_cfg.addr, u);   /* the light itself stays as it is */
+    } else {
+        pdmx_render_universe(&s_light, pos, s_cfg.addr, (const uint8_t (*)[3])s_cfg.white, u);
+    }
     if (memcmp(u, s_sent, sizeof(u)) != 0) {
         memcpy(s_sent, u, sizeof(u));
         pdmx_dmx_set_universe(u);
@@ -335,6 +345,15 @@ static void on_ws_message(int fd, const char *data, size_t len)
             }
             info = info_json_locked();         /* always answer, the page shows clamped values */
             break;
+
+        case PDMX_MSG_CAL:
+            s_cal_on = m.cal.show;
+            s_cal_spot = m.cal.spot;
+            memcpy(s_cal_rgb, m.cal.rgb, sizeof(s_cal_rgb));
+            s_cal_until = esp_timer_get_time() + CAL_HOLD_US;
+            output_locked();
+            s_state_dirty = true;              /* the phones' channel view follows */
+            break;
         }
     }
     if (err && !scenes && m.type == PDMX_MSG_SCENE) {
@@ -454,6 +473,12 @@ static void app_task(void *arg)
             xSemaphoreGive(s_mx);
         }
         xSemaphoreTake(s_mx, portMAX_DELAY);
+        if (s_cal_on && now > s_cal_until && !s_selftest_running) {
+            s_cal_on = false;                     /* the page stopped repeating it: back to the light */
+            ESP_LOGI(TAG, "white balance comparison ended (no renewal)");
+            output_locked();
+            s_state_dirty = true;
+        }
         if (!s_selftest_running && any_runs_locked()) {
             output_locked();                      /* only the output: no broadcast, nothing stored */
         }
